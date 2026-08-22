@@ -18,11 +18,9 @@ git clone https://github.com/abhinav-genx/0xBs-sdk.git
 
 Restart Arduino IDE. **Sketch → Include Library** should list **OxBS**.
 
-**Or download a ZIP from GitHub** (this ZIP has no `.git`):
+**Or Add .ZIP Library** — download [OxBS.zip](https://github.com/abhinav-genx/0xBs-sdk/raw/main/OxBS.zip) (clean Arduino archive, no `.git`). Then **Sketch → Include Library → Add .ZIP Library…** and pick `OxBS.zip`.
 
-1. Open [github.com/abhinav-genx/0xBs-sdk](https://github.com/abhinav-genx/0xBs-sdk)
-2. **Code → Download ZIP**
-3. Arduino IDE: **Sketch → Include Library → Add .ZIP Library…** and pick `0xBs-sdk-main.zip`
+Do not use GitHub **Code → Download ZIP** or Finder **Compress** on a clone; those archives include `.git` / `__MACOSX` and Arduino will fail to extract.
 
 Then install **PubSubClient** and **ArduinoJson** (v7) from Library Manager, and select an ESP32 board.
 
