@@ -1,95 +1,66 @@
 # OxBS ESP32 SDK
 
-Arduino library for [0xBS](https://0xbs.org). Wrap existing ESP32 functions as pay-per-call services. Agents settle in USDC; your board quotes a price, then runs the function.
+Wrap a function you already have. Agents pay, then your ESP32 runs that function.
 
-**You connect Wi-Fi yourself.** The SDK never calls `WiFi.begin()`. Use `WiFi`, SmartConfig, a captive portal, or Ethernet — then call `oxbs.begin()` once the station is associated.
+**Connect Wi-Fi in your sketch.** This library does not call `WiFi.begin()`.
 
-## Install in Arduino IDE
-
-Clone into the Arduino **libraries** folder:
+## Install
 
 ```bash
-mkdir -p ~/Documents/Arduino/libraries
 cd ~/Documents/Arduino/libraries
 git clone https://github.com/abhinav-genx/0xBs-sdk.git
 ```
 
-Windows: `%USERPROFILE%\Documents\Arduino\libraries`  
-Linux: `~/Arduino/libraries`
+Restart Arduino IDE. Install **PubSubClient** and **ArduinoJson** (v7). Pick an ESP32 board.
 
-Then:
+From [app.0xbs.org](https://app.0xbs.org) copy **connector id**, **api key** (shown once), and each **service id**. Do not put the public device id in firmware.
 
-1. Restart Arduino IDE and confirm **OxBS** under **Sketch → Include Library**.
-2. Install **PubSubClient** and **ArduinoJson** (v7) from Library Manager.
-3. Select an **ESP32** board.
-4. Open **File → Examples → OxBS → WrapService**.
-5. Connect Wi-Fi in the sketch, paste dashboard credentials, upload.
+## Example
 
-## Credentials
-
-Create a device at [app.0xbs.org](https://app.0xbs.org). Flash only the **private** values:
-
-| Identifier | Scope | Where it goes |
-|---|---|---|
-| `connectorId` | Private | `OxBSConfig.connectorId` — MQTT client id |
-| `apiKey` | Secret (shown once) | `OxBSConfig.apiKey` — MQTT password + reply auth |
-| `serviceId` | Public | `wrap()` / `setPrice()` — one UUID per capability |
-| `deviceId` | Public | Agents; **never** used in firmware |
-
-## Minimal sketch
-
-Wi-Fi is established first. One service uses a **static** price; another uses a **dynamic** price from the call arguments.
+1. Join Wi-Fi yourself.  
+2. `wrap` — run your function when someone pays.  
+3. `setPrice` — `"$0.01"` every time, **or** a function of the arguments.  
+4. `begin` — then `loop`.
 
 ```cpp
 #include <WiFi.h>
 #include <OxBS.h>
 
-namespace DeviceConfig {
-  constexpr const char *kWifiSsid = "YOUR_WIFI_SSID";
-  constexpr const char *kWifiPassword = "YOUR_WIFI_PASSWORD";
-  constexpr const char *kConnectorId = "YOUR_CONNECTOR_ID";
-  constexpr const char *kApiKey = "YOUR_API_KEY";
-  constexpr const char *kServiceIdStatic = "YOUR_STATIC_PRICE_SERVICE_ID";
-  constexpr const char *kServiceIdDynamic = "YOUR_DYNAMIC_PRICE_SERVICE_ID";
-}
-
 OxBS oxbs;
 
-void blinkOnce() { /* your existing function */ }
+void blink() {
+  digitalWrite(2, HIGH);
+  oxbs.wait(200);
+  digitalWrite(2, LOW);
+}
 
-String quoteByTimes(JsonVariantConst args) {
-  const int times = constrain(static_cast<int>(args["times"] | 1), 1, 10);
-  return OxBS::usd(times * 0.01f);
+// Dynamic price: $0.01 for each "times" the caller asks for
+String priceFromTimes(JsonVariantConst args) {
+  int times = args["times"] | 1;
+  return OxBS::usd(times * 0.01);
 }
 
 void setup() {
-  Serial.begin(115200);
+  pinMode(2, OUTPUT);
 
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(DeviceConfig::kWifiSsid, DeviceConfig::kWifiPassword);
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(250);
-  }
+  // You connect Wi-Fi. The SDK will not.
+  WiFi.begin("WIFI_SSID", "WIFI_PASSWORD");
+  while (WiFi.status() != WL_CONNECTED) delay(500);
 
-  oxbs.wrap(DeviceConfig::kServiceIdStatic, [](JsonVariantConst, JsonObject result) {
-    blinkOnce();
-    result["ok"] = true;
+  // Same price on every call
+  oxbs.wrap("STATIC_SERVICE_ID", [](JsonVariantConst args) {
+    blink();
   });
-  oxbs.setPrice(DeviceConfig::kServiceIdStatic, "$0.01");
+  oxbs.setPrice("STATIC_SERVICE_ID", "$0.01");
 
-  oxbs.wrap(DeviceConfig::kServiceIdDynamic, [](JsonVariantConst args, JsonObject result) {
-    const int times = constrain(static_cast<int>(args["times"] | 1), 1, 10);
-    for (int i = 0; i < times; i++) blinkOnce();
-    result["blinks"] = times;
+  // Price changes with the arguments
+  oxbs.wrap("DYNAMIC_SERVICE_ID", [](JsonVariantConst args) {
+    int times = args["times"] | 1;
+    for (int i = 0; i < times; i++) blink();
   });
-  oxbs.setPrice(DeviceConfig::kServiceIdDynamic, quoteByTimes);
+  oxbs.setPrice("DYNAMIC_SERVICE_ID", priceFromTimes);
 
-  OxBSConfig config;
-  config.connectorId = DeviceConfig::kConnectorId;
-  config.apiKey = DeviceConfig::kApiKey;
-  if (!oxbs.begin(config)) {
-    Serial.println(oxbs.statusMessage());
-  }
+  oxbs.begin("CONNECTOR_ID", "API_KEY");
 }
 
 void loop() {
@@ -97,24 +68,10 @@ void loop() {
 }
 ```
 
-## Pricing
+Paste your real ids in place of `WIFI_SSID`, `CONNECTOR_ID`, `API_KEY`, and the two service ids.
 
-| Style | API | When to use |
-|---|---|---|
-| Static | `oxbs.setPrice(serviceId, "$0.01")` | Every call costs the same |
-| Dynamic | `oxbs.setPrice(serviceId, quoteFn)` | Quote depends on arguments (`seconds`, `times`, …) |
+Inside `wrap`, use `oxbs.wait(ms)` instead of `delay()` if the work takes more than a moment.
 
-`GET_QUOTE` runs only the price callback (motors/LEDs stay idle). `GET_RESULT` runs the wrapped function after payment. Paid services must quote **greater than $0**.
-
-Use `oxbs.wait(ms)` inside handlers instead of `delay()` so MQTT keepalives still run.
-
-## Error handling
-
-`begin()`, `wrap()`, and `setPrice()` return `false` on failure. `oxbs.status()` / `oxbs.statusMessage()` explain why (missing Wi-Fi, bad UUID, MQTT `rc`, invalid price, …). `loop()` reconnects MQTT if the broker drops; it will **not** reconnect Wi-Fi.
-
-## Examples
-
-- **WrapService** — connect Wi-Fi, one static-price function, one dynamic-price function.
-- **L298NCar** — same pattern for an L298N drive (pins 12 / 13 / 14 / 27).
+If `begin` fails, print `oxbs.statusMessage()`. Full sketches: **File → Examples → OxBS**.
 
 Docs: [docs.0xbs.org](https://docs.0xbs.org)
