@@ -6,12 +6,25 @@ Wrap a function you already have. Agents pay, then your ESP32 runs that function
 
 ## Install
 
+Do **not** zip a cloned folder in Finder and use **Add .ZIP Library**. macOS adds `__MACOSX` and `._` files on top of `.git`, and Arduino fails with `permission denied` while extracting.
+
+**Use git (recommended)**
+
 ```bash
+mkdir -p ~/Documents/Arduino/libraries
 cd ~/Documents/Arduino/libraries
 git clone https://github.com/abhinav-genx/0xBs-sdk.git
 ```
 
-Restart Arduino IDE. Install **PubSubClient** and **ArduinoJson** (v7). Pick an ESP32 board.
+Restart Arduino IDE. **Sketch → Include Library** should list **OxBS**.
+
+**Or download a ZIP from GitHub** (this ZIP has no `.git`):
+
+1. Open [github.com/abhinav-genx/0xBs-sdk](https://github.com/abhinav-genx/0xBs-sdk)
+2. **Code → Download ZIP**
+3. Arduino IDE: **Sketch → Include Library → Add .ZIP Library…** and pick `0xBs-sdk-main.zip`
+
+Then install **PubSubClient** and **ArduinoJson** (v7) from Library Manager, and select an ESP32 board.
 
 From [app.0xbs.org](https://app.0xbs.org) copy **connector id**, **api key** (shown once), and each **service id**. Do not put the public device id in firmware.
 
