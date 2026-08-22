@@ -104,8 +104,8 @@ public:
   /** Delay while pumping MQTT. Use inside handlers instead of delay(). */
   void wait(uint32_t ms);
 
-  bool connected() const;
-  bool ready() const;
+  bool connected();
+  bool ready();
 
   OxBSStatus status() const { return status_; }
   const char *statusMessage() const;

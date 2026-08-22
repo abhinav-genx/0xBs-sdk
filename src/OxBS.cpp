@@ -506,8 +506,8 @@ void OxBS::wait(uint32_t ms) {
   }
 }
 
-bool OxBS::connected() const { return mqtt_.connected(); }
+bool OxBS::connected() { return mqtt_.connected(); }
 
-bool OxBS::ready() const {
+bool OxBS::ready() {
   return started_ && WiFi.status() == WL_CONNECTED && mqtt_.connected();
 }
