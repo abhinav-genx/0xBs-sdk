@@ -1,0 +1,21 @@
+{
+  "name": "oxbs-x402-gateway",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Public x402 discovery + payable HTTP 402 resource for 0xBs (USDC on Base).",
+  "scripts": {
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "dev": "wrangler dev",
+    "start": "tsx src/local-server.ts",
+    "deploy": "wrangler deploy",
+    "cf-typegen": "wrangler types"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "latest",
+    "tsx": "^4.20.5",
+    "typescript": "^5.9.2",
+    "wrangler": "^4.28.0"
+  }
+}
