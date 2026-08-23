@@ -1,0 +1,254 @@
+import {
+  PRICE_USD,
+  USDC_BASE,
+  paidResourceUrl,
+  type GatewayConfig,
+} from "./config.ts";
+
+export interface BazaarExtension {
+  info: {
+    input: Record<string, unknown>;
+    output: Record<string, unknown>;
+  };
+  schema: Record<string, unknown>;
+}
+
+export function demoOutputExample(): Record<string, unknown> {
+  return {
+    ok: true,
+    service: "0xbs-x402-demo",
+    message:
+      "Payment accepted. This is the public x402 resource for 0xBs agent-payable hardware (ESP32, USDC on Base).",
+    network: "base",
+    asset: "USDC",
+    amount: PRICE_USD,
+  };
+}
+
+export function bazaarExtension(method: "GET" | "POST"): BazaarExtension {
+  const example = demoOutputExample();
+  if (method === "POST") {
+    return {
+      info: {
+        input: {
+          type: "http",
+          method: "POST",
+          discoverable: true,
+          bodyType: "json",
+          body: {},
+          schema: {
+            type: "object",
+            additionalProperties: true,
+          },
+        },
+        output: {
+          type: "json",
+          example,
+        },
+      },
+      schema: {
+        $schema: "https://json-schema.org/draft/2020-12/schema",
+        type: "object",
+        properties: {
+          input: {
+            type: "object",
+            properties: {
+              type: { type: "string", const: "http" },
+              method: { type: "string", enum: ["POST", "PUT", "PATCH"] },
+              bodyType: { type: "string", enum: ["json", "form-data", "text"] },
+              body: { type: "object" },
+              schema: { type: "object" },
+              queryParams: { type: "object", additionalProperties: { type: "string" } },
+              headers: { type: "object", additionalProperties: { type: "string" } },
+              discoverable: { type: "boolean" },
+            },
+            required: ["type", "method", "bodyType", "body"],
+            additionalProperties: false,
+          },
+          output: {
+            type: "object",
+            properties: {
+              type: { type: "string" },
+              example: { type: "object" },
+            },
+            required: ["type"],
+          },
+        },
+        required: ["input"],
+      },
+    };
+  }
+
+  return {
+    info: {
+      input: {
+        type: "http",
+        method: "GET",
+        discoverable: true,
+        schema: {
+          type: "object",
+          properties: {},
+        },
+      },
+      output: {
+        type: "json",
+        example,
+      },
+    },
+    schema: {
+      $schema: "https://json-schema.org/draft/2020-12/schema",
+      type: "object",
+      properties: {
+        input: {
+          type: "object",
+          properties: {
+            type: { type: "string", const: "http" },
+            method: { type: "string", enum: ["GET", "HEAD", "DELETE"] },
+            queryParams: { type: "object", additionalProperties: { type: "string" } },
+            headers: { type: "object", additionalProperties: { type: "string" } },
+            schema: { type: "object" },
+            discoverable: { type: "boolean" },
+          },
+          required: ["type", "method"],
+          additionalProperties: false,
+        },
+        output: {
+          type: "object",
+          properties: {
+            type: { type: "string" },
+            example: { type: "object" },
+          },
+          required: ["type"],
+        },
+      },
+      required: ["input"],
+    },
+  };
+}
+
+export function v1Accept(config: GatewayConfig): Record<string, unknown> {
+  return {
+    scheme: "exact",
+    network: "base",
+    maxAmountRequired: config.priceAtomic,
+    resource: paidResourceUrl(config.publicOrigin),
+    description:
+      "0xBs public x402 demo. Settle 0.01 USDC on Base, then receive a receipt. Agent-payable ESP32 hardware is fulfilled through the 0xBs control plane after settlement.",
+    mimeType: "application/json",
+    payTo: config.payTo,
+    maxTimeoutSeconds: 60,
+    asset: USDC_BASE,
+    extra: { name: "USD Coin", version: "2" },
+  };
+}
+
+export function v2Accept(config: GatewayConfig): Record<string, unknown> {
+  return {
+    scheme: "exact",
+    network: "eip155:8453",
+    amount: config.priceAtomic,
+    asset: USDC_BASE,
+    payTo: config.payTo,
+    maxTimeoutSeconds: 60,
+    extra: { name: "USD Coin", version: "2" },
+  };
+}
+
+export function paymentRequiredV1(
+  config: GatewayConfig,
+  method: "GET" | "POST",
+): Record<string, unknown> {
+  const bazaar = bazaarExtension(method);
+  return {
+    x402Version: 1,
+    error: "X-PAYMENT header is required",
+    accepts: [v1Accept(config)],
+    extensions: { bazaar },
+    outputSchema: {
+      input: bazaar.info.input,
+      output: bazaar.info.output,
+    },
+  };
+}
+
+export function paymentRequiredV2(
+  config: GatewayConfig,
+  method: "GET" | "POST",
+): Record<string, unknown> {
+  const bazaar = bazaarExtension(method);
+  return {
+    x402Version: 2,
+    error: "Payment required",
+    resource: {
+      url: paidResourceUrl(config.publicOrigin),
+      description:
+        "0xBs public x402 demo — USDC on Base for agent-payable ESP32 hardware.",
+      mimeType: "application/json",
+      serviceName: "0xBs",
+      tags: ["x402", "hardware", "ESP32", "USDC", "Base"],
+    },
+    accepts: [v2Accept(config)],
+    extensions: { bazaar },
+  };
+}
+
+export function encodePaymentRequiredHeader(
+  config: GatewayConfig,
+  method: "GET" | "POST",
+): string {
+  return bytesToBase64(JSON.stringify(paymentRequiredV2(config, method)));
+}
+
+export function readPaymentHeader(request: Request): {
+  raw: string;
+  payload: unknown;
+  version: 1 | 2;
+} | null {
+  const v2 = request.headers.get("PAYMENT-SIGNATURE") || request.headers.get("payment-signature");
+  const v1 = request.headers.get("X-PAYMENT") || request.headers.get("x-payment");
+  const raw = v2 || v1;
+  if (!raw) return null;
+  const payload = decodePaymentPayload(raw);
+  if (payload == null) return null;
+  const version = inferVersion(payload, v2 ? 2 : 1);
+  return { raw, payload, version };
+}
+
+export function decodePaymentPayload(header: string): unknown | null {
+  try {
+    const json = base64ToUtf8(header.trim());
+    return JSON.parse(json) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+export function paymentRequirementsFor(
+  config: GatewayConfig,
+  version: 1 | 2,
+): Record<string, unknown> {
+  return version === 2 ? v2Accept(config) : v1Accept(config);
+}
+
+function inferVersion(payload: unknown, fallback: 1 | 2): 1 | 2 {
+  if (payload && typeof payload === "object" && "x402Version" in payload) {
+    const v = (payload as { x402Version?: unknown }).x402Version;
+    if (v === 2 || v === "2") return 2;
+    if (v === 1 || v === "1") return 1;
+  }
+  return fallback;
+}
+
+export function bytesToBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary);
+}
+
+export function base64ToUtf8(b64: string): string {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}

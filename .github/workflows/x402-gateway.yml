@@ -1,0 +1,26 @@
+name: x402-gateway
+
+on:
+  push:
+    paths:
+      - "x402-gateway/**"
+      - ".github/workflows/x402-gateway.yml"
+  pull_request:
+    paths:
+      - "x402-gateway/**"
+      - ".github/workflows/x402-gateway.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: x402-gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck

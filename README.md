@@ -86,3 +86,27 @@ Inside `wrap`, use `oxbs.wait(ms)` instead of `delay()` if the work takes more t
 If `begin` fails, print `oxbs.statusMessage()`. Full sketches: **File → Examples → OxBS**.
 
 Docs: [docs.0xbs.org](https://docs.0xbs.org)
+
+## x402 discovery (directories)
+
+Firmware talks MQTT. Scanners (x402scan, Agentic.Market / Bazaar) need a **public HTTP 402** and a discovery doc. That lives in [`x402-gateway/`](./x402-gateway/).
+
+| What | URL after deploy |
+| --- | --- |
+| x402scan discovery | `https://x402.0xbs.org/.well-known/x402` |
+| Bazaar-style catalog | `https://x402.0xbs.org/.well-known/x402.json` |
+| OpenAPI | `https://x402.0xbs.org/openapi.json` |
+| Payable resource | `GET` or `POST` `https://x402.0xbs.org/x402/demo` |
+
+Unpaid probe (must be **HTTP 402**, USDC on Base, amount `"10000"` = $0.01):
+
+```bash
+curl -sS -D - https://x402.0xbs.org/.well-known/x402
+curl -sS -D - https://x402.0xbs.org/x402/demo
+```
+
+Paid retry: send a real x402 payment (`X-PAYMENT` v1 or `PAYMENT-SIGNATURE` v2). Same URL returns **200** and a JSON receipt. Do not invent a payment header.
+
+How scanners should index: fetch `/.well-known/x402` (or `/openapi.json`), probe each resource without payment, require 402 + non-empty `accepts`, then register the origin. Details and Cloudflare deploy steps: [`x402-gateway/DEPLOY.md`](./x402-gateway/DEPLOY.md).
+
+This is agent-payable hardware with a live mainnet ESP32 x402 USDC-on-Base demo. It is not claimed as "the world's first" anything.
