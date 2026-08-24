@@ -96,14 +96,14 @@ Firmware talks MQTT. Scanners (x402scan, Agentic.Market / Bazaar) need a **publi
 | x402scan discovery | `https://x402.0xbs.org/.well-known/x402` |
 | Bazaar-style catalog | `https://x402.0xbs.org/.well-known/x402.json` |
 | OpenAPI | `https://x402.0xbs.org/openapi.json` |
-| Payable resource (Base $0.01; Solana too once `PAY_TO_SOLANA` is set) | `GET` or `POST` `https://x402.0xbs.org/x402/demo` |
+| Payable resource (Base $0.01) | `GET` or `POST` `https://x402.0xbs.org/x402/demo` |
 | Payable resource (Algorand Mainnet $1.00) | `GET` or `POST` `https://x402.0xbs.org/x402/algo` |
 
 Unpaid probe (must be **HTTP 402**):
 
 ```bash
 curl -sS -D - https://x402.0xbs.org/.well-known/x402
-curl -sS -D - https://x402.0xbs.org/x402/demo   # Base, 10000 atomic = $0.01 (Solana accept when PAY_TO_SOLANA is set)
+curl -sS -D - https://x402.0xbs.org/x402/demo   # Base, 10000 atomic = $0.01
 curl -sS -D - https://x402.0xbs.org/x402/algo   # Algorand Mainnet, 1000000 atomic = $1.00
 ```
 

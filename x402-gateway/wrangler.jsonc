@@ -25,11 +25,6 @@
   // account in to USDC ASA 31566704, then redeploy.
   // FACILITATOR_URL_ALGO and FEE_PAYER_ALGO come from
   // https://facilitator.goplausible.xyz (GET /supported, OpenAPI /docs).
-  // Solana mainnet (same /x402/demo resource as Base):
-  // PAY_TO_SOLANA is empty on purpose — do not invent a receive address.
-  // Set it to Abhinav's Solana mainnet wallet, then redeploy. Until then
-  // the demo 402 accepts Base only (Pay Solana has nothing to match).
-  // FEE_PAYER_SOLANA is PayAI's fee-payer from GET /supported.
   "vars": {
     "PAY_TO": "0x769e11Ed42F9b9CF19f0531d3E863B3f2C3fEE43",
     "PRICE_USDC_ATOMIC": "10000",
@@ -40,8 +35,6 @@
     "PRICE_USDC_ATOMIC_ALGO": "1000000",
     "FACILITATOR_URL_ALGO": "https://facilitator.goplausible.xyz",
     "FEE_PAYER_ALGO": "ZMFK2OI7ZBD2U27ISERZC4S6LKM6WMFJPZQ4MYNJDZ2VNBNMBA67RA22AA",
-    "PAY_TO_SOLANA": "",
-    "FEE_PAYER_SOLANA": "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww",
     "MAX_TIMEOUT_SECONDS": "600"
   }
 }

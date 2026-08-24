@@ -6,24 +6,18 @@ import {
   ALGORAND_MAINNET_V1,
   CHALLENGE_TAG,
   DEFAULT_FEE_PAYER_ALGO,
-  DEFAULT_FEE_PAYER_SOLANA,
   DEFAULT_MAX_TIMEOUT_SECONDS,
   DEFAULT_PAY_TO,
   DEFAULT_PRICE_ATOMIC,
   DEFAULT_PRICE_ATOMIC_ALGO,
-  SOLANA_MAINNET_CAIP2,
-  SOLANA_MAINNET_V1,
   USDC_ALGO_MAINNET,
   USDC_BASE,
-  USDC_SOLANA,
   type GatewayEnv,
 } from "../src/config.ts";
 import { decodePaymentPayload } from "../src/payment.ts";
 
 /** Test-only fixture. Not a real Mainnet merchant address. */
 const TEST_PAY_TO_ALGO = "TESTONLY_NOT_A_REAL_ALGORAND_PAYTO_DO_NOT_DEPLOY";
-/** Test-only fixture. Not a real Solana merchant address. */
-const TEST_PAY_TO_SOLANA = "TestOnly11111111111111111111111111111111111";
 
 const env: GatewayEnv = {
   PAY_TO: DEFAULT_PAY_TO,
@@ -353,20 +347,15 @@ test("claims stay honest", async () => {
   assert.match(text, /usdc/);
   assert.match(text, /base/);
   assert.match(text, /algorand/);
-  const body = res.body as {
-    payable: string;
-    payableAlgo: string;
-    solana?: { enabled: boolean; payToConfigured: boolean };
-  };
+  assert.equal(text.includes("solana"), false);
+  const body = res.body as { payable: string; payableAlgo: string };
   assert.match(body.payable, /\/x402\/demo$/);
   assert.match(body.payableAlgo, /\/x402\/algo$/);
-  assert.equal(body.solana?.enabled, false);
-  assert.equal(body.solana?.payToConfigured, false);
 });
 
-test("demo 402 stays Base-only when PAY_TO_SOLANA is unset", async () => {
+test("demo 402 is Base-only", async () => {
   const res = await call("/x402/demo");
-  const body = res.body as { accepts: Array<{ network: string; extra?: { feePayer?: string } }> };
+  const body = res.body as { accepts: Array<{ network: string }> };
   assert.equal(body.accepts.length, 1);
   assert.equal(body.accepts[0].network, "base");
   const header = res.headers.get("PAYMENT-REQUIRED");
@@ -376,47 +365,7 @@ test("demo 402 stays Base-only when PAY_TO_SOLANA is unset", async () => {
   assert.equal(decoded.accepts[0].network, "eip155:8453");
 });
 
-test("demo 402 advertises Base and Solana when PAY_TO_SOLANA is set", async () => {
-  const request = new Request("https://x402.0xbs.org/x402/demo");
-  const response = await handleRequest(request, { ...env, PAY_TO_SOLANA: TEST_PAY_TO_SOLANA });
-  assert.equal(response.status, 402);
-  const body = (await response.json()) as {
-    accepts: Array<{
-      network: string;
-      asset: string;
-      payTo: string;
-      maxAmountRequired?: string;
-      extra?: { feePayer?: string; name?: string };
-    }>;
-  };
-  assert.equal(body.accepts.length, 2);
-  assert.equal(body.accepts[0].network, "base");
-  assert.equal(body.accepts[0].asset, USDC_BASE);
-  assert.equal(body.accepts[0].payTo, DEFAULT_PAY_TO);
-  assert.equal(body.accepts[0].extra?.name, "USD Coin");
-  assert.equal(body.accepts[1].network, SOLANA_MAINNET_V1);
-  assert.equal(body.accepts[1].asset, USDC_SOLANA);
-  assert.equal(body.accepts[1].payTo, TEST_PAY_TO_SOLANA);
-  assert.equal(body.accepts[1].maxAmountRequired, "10000");
-  assert.equal(body.accepts[1].extra?.feePayer, DEFAULT_FEE_PAYER_SOLANA);
-
-  const header = response.headers.get("PAYMENT-REQUIRED");
-  assert.ok(header);
-  const decoded = decodePaymentPayload(header) as {
-    x402Version: number;
-    accepts: Array<{ network: string; asset: string; extra?: { feePayer?: string } }>;
-    resource?: { tags?: string[] };
-  };
-  assert.equal(decoded.x402Version, 2);
-  assert.equal(decoded.accepts.length, 2);
-  assert.equal(decoded.accepts[0].network, "eip155:8453");
-  assert.equal(decoded.accepts[1].network, SOLANA_MAINNET_CAIP2);
-  assert.equal(decoded.accepts[1].asset, USDC_SOLANA);
-  assert.equal(decoded.accepts[1].extra?.feePayer, DEFAULT_FEE_PAYER_SOLANA);
-  assert.ok(decoded.resource?.tags?.includes("Solana"));
-});
-
-test("Base payment still matches Base requirements when Solana is also advertised", async () => {
+test("v2 Base payment matches eip155:8453 requirements", async () => {
   let seenBody: { paymentRequirements?: { network?: string; asset?: string } } = {};
   const previous = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -435,59 +384,10 @@ test("Base payment still matches Base requirements when Solana is also advertise
     const header = Buffer.from(
       JSON.stringify({ x402Version: 2, test: "ok", network: "eip155:8453" }),
     ).toString("base64");
-    const request = new Request("https://x402.0xbs.org/x402/demo", {
-      headers: { "PAYMENT-SIGNATURE": header },
-    });
-    const response = await handleRequest(request, { ...env, PAY_TO_SOLANA: TEST_PAY_TO_SOLANA });
-    assert.equal(response.status, 200);
+    const res = await call("/x402/demo", { headers: { "PAYMENT-SIGNATURE": header } });
+    assert.equal(res.status, 200);
     assert.equal(seenBody.paymentRequirements?.network, "eip155:8453");
     assert.equal(seenBody.paymentRequirements?.asset, USDC_BASE);
-  } finally {
-    globalThis.fetch = previous;
-  }
-});
-
-test("Solana payment verifies against Solana requirements, not Base", async () => {
-  let seenBody: { paymentRequirements?: { network?: string; asset?: string; extra?: { feePayer?: string } } } =
-    {};
-  const previous = globalThis.fetch;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    if (url.includes("/public/devices")) {
-      return jsonOk({ devices: [], count: 0, truncated: false });
-    }
-    if (url.includes("/verify") || url.includes("/settle")) {
-      seenBody = init?.body ? (JSON.parse(String(init.body)) as typeof seenBody) : {};
-      if (url.includes("/verify")) return jsonOk({ isValid: true });
-      return jsonOk({
-        success: true,
-        transaction: "solana-sig",
-        network: SOLANA_MAINNET_CAIP2,
-      });
-    }
-    return previous(input, init);
-  }) as typeof fetch;
-  try {
-    const header = Buffer.from(
-      JSON.stringify({ x402Version: 2, test: "ok", network: SOLANA_MAINNET_CAIP2 }),
-    ).toString("base64");
-    const request = new Request("https://x402.0xbs.org/x402/demo", {
-      headers: { "PAYMENT-SIGNATURE": header },
-    });
-    const response = await handleRequest(request, { ...env, PAY_TO_SOLANA: TEST_PAY_TO_SOLANA });
-    assert.equal(response.status, 200);
-    assert.equal(seenBody.paymentRequirements?.network, SOLANA_MAINNET_CAIP2);
-    assert.equal(seenBody.paymentRequirements?.asset, USDC_SOLANA);
-    assert.equal(seenBody.paymentRequirements?.extra?.feePayer, DEFAULT_FEE_PAYER_SOLANA);
-    const body = (await response.json()) as {
-      settlement: { network: string; transaction: string };
-      payTo: string;
-      asset: string;
-    };
-    assert.equal(body.settlement.transaction, "solana-sig");
-    assert.equal(body.settlement.network, SOLANA_MAINNET_CAIP2);
-    assert.equal(body.payTo, TEST_PAY_TO_SOLANA);
-    assert.equal(body.asset, USDC_SOLANA);
   } finally {
     globalThis.fetch = previous;
   }

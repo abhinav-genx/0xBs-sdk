@@ -6,7 +6,7 @@ This is **not** the ESP32 firmware. Firmware still wraps functions and talks MQT
 
 Two payable paths live on the same Worker:
 
-- `/x402/demo` — **$0.01 USDC on Base** (and **Solana** when `PAY_TO_SOLANA` is set) via PayAI.
+- `/x402/demo` — **$0.01 USDC on Base** via PayAI.
 - `/x402/algo` — **$1.00 USDC on Algorand Mainnet** via the [GoPlausible facilitator](https://facilitator.goplausible.xyz), tagged `x402-global-challenge`.
 
 ## Public paths (after deploy)
@@ -16,7 +16,7 @@ Two payable paths live on the same Worker:
 | `GET /.well-known/x402` | x402scan compatibility doc (`version` + string `resources`) |
 | `GET /.well-known/x402.json` | Same resources plus Bazaar-style catalog (Base + Algorand) |
 | `GET /openapi.json` | OpenAPI 3.1 with `x-payment-info` |
-| `GET` or `POST /x402/demo` | Demo: **402 until paid**, **200 after settle** ($0.01 USDC on Base; Solana too once `PAY_TO_SOLANA` is set) |
+| `GET` or `POST /x402/demo` | Base demo: **402 until paid**, **200 after settle** ($0.01 USDC) |
 | `GET` or `POST /x402/algo` | Algorand Mainnet: **402 until paid**, **200 after settle** ($1.00 USDC) |
 
 Intended production origin: `https://x402.0xbs.org`
@@ -47,7 +47,7 @@ curl -sS -D - https://x402.0xbs.org/x402/demo
 curl -sS -D - https://x402.0xbs.org/x402/algo
 ```
 
-Unpaid `/x402/demo` must be `HTTP/2 402` with `accepts[0].maxAmountRequired` = `"10000"` (0.01 USDC on Base) and a `PAYMENT-REQUIRED` header. When `PAY_TO_SOLANA` is set, `accepts` also includes Solana (`network` = `solana` / `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`, `extra.feePayer` = the PayAI fee-payer from [GET /supported](https://facilitator.payai.network/supported)).
+Unpaid `/x402/demo` must be `HTTP/2 402` with `accepts[0].maxAmountRequired` = `"10000"` (0.01 USDC on Base) and a `PAYMENT-REQUIRED` header.
 
 Unpaid `/x402/algo` must be `HTTP/2 402` with:
 
@@ -62,7 +62,7 @@ Use any x402 client (`x402-fetch`, AgentKit, `@x402/avm`) against the resource U
 
 | Path | Network | Amount | Facilitator | Receipt `service` |
 | --- | --- | --- | --- | --- |
-| `/x402/demo` | Base, and Solana when `PAY_TO_SOLANA` is set | $0.01 | PayAI | `0xbs-x402-demo` |
+| `/x402/demo` | Base | $0.01 | PayAI | `0xbs-x402-demo` |
 | `/x402/algo` | Algorand Mainnet | $1.00 | [GoPlausible](https://facilitator.goplausible.xyz) | `0xbs-x402-algo` |
 
 Do **not** invent a payment header by hand. Settlement spends real mainnet USDC.

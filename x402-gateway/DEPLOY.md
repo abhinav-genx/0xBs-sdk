@@ -30,7 +30,7 @@ GET https://x402.0xbs.org/x402/algo
 POST https://x402.0xbs.org/x402/algo
 ```
 
-`/x402/demo` is **$0.01 USDC on Base** via PayAI. The same path also accepts **Solana** once `PAY_TO_SOLANA` is set (PayAI `extra.feePayer`). A 60-second `maxTimeoutSeconds` expired wallet simulations; demo accepts now use **600s**.
+`/x402/demo` is **$0.01 USDC on Base** via PayAI. Solana is disabled. A 60-second `maxTimeoutSeconds` expired wallet simulations; demo accepts now use **600s**.
 
 `/x402/algo` is the [Global x402 Challenge](https://algorand.co/global-x402-challenge) resource: **$1.00 USDC on Algorand Mainnet** via [GoPlausible](https://facilitator.goplausible.xyz). It will not receive real USDC until `PAY_TO_ALGO` is set to Abhinav's Mainnet address (opted in to USDC ASA `31566704`) and the Worker is redeployed.
 
@@ -83,11 +83,9 @@ Nothing in this Worker is a private key. Settlement is facilitator-side.
 | Name | Secret? | Required | Default / notes |
 | --- | --- | --- | --- |
 | `PAY_TO` | no | yes for real Base payouts | Default is `0x769e11Ed42F9b9CF19f0531d3E863B3f2C3fEE43` — the merchant from the public Base demo tx `0xfa081a6d…` (0.01 USDC). Change it to **your** operator wallet. |
-| `PRICE_USDC_ATOMIC` | no | no | `10000` = $0.01 USDC (6 decimals). `/x402/demo` Base and Solana. |
-| `FACILITATOR_URL` | no | no | `https://facilitator.payai.network` — Base **and Solana** mainnet, **no API key**. |
-| `PAY_TO_SOLANA` | no | **yes for Pay Solana / SVM simulation** | **Empty / TODO.** Do not invent an address. Set this to Abhinav's Solana mainnet wallet, then redeploy. Until then `/x402/demo` accepts **Base only** — x402scan "Pay Solana" has no matching accept. |
-| `FEE_PAYER_SOLANA` | no | no | PayAI Solana `feePayer` from [GET /supported](https://facilitator.payai.network/supported). Default `CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww`. Clients must use this or Solana tx simulation fails. |
-| `MAX_TIMEOUT_SECONDS` | no | no | `600`. EIP-3009 `validBefore` / Solana tx lifetime. `60` is too short for wallet simulation + approve. |
+| `PRICE_USDC_ATOMIC` | no | no | `10000` = $0.01 USDC (6 decimals). Base `/x402/demo` only. |
+| `FACILITATOR_URL` | no | no | `https://facilitator.payai.network` — Base mainnet, **no API key**. |
+| `MAX_TIMEOUT_SECONDS` | no | no | `600`. EIP-3009 `validBefore`. `60` is too short for wallet simulation + approve. |
 | `PAY_TO_ALGO` | no | **yes for a real $1 Algorand payout** | **Empty / TODO.** Do not invent an address. Set this to Abhinav's Algorand Mainnet address after opting that account in to USDC ASA `31566704`. |
 | `PRICE_USDC_ATOMIC_ALGO` | no | no | `1000000` = $1.00 USDC (6 decimals). Algorand `/x402/algo` only. |
 | `FACILITATOR_URL_ALGO` | no | no | `https://facilitator.goplausible.xyz` — documented GoPlausible facilitator ([docs](https://facilitator.goplausible.xyz/docs)). **No API key.** Same URL for Testnet and Mainnet; the 402 `network` / `asset` select Mainnet. |
