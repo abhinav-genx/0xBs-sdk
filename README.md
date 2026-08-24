@@ -113,4 +113,15 @@ Paid retry: send a real x402 payment (`X-PAYMENT` v1 or `PAYMENT-SIGNATURE` v2).
 
 How scanners should index: fetch `/.well-known/x402` (or `/openapi.json`), probe each resource without payment, require 402 + non-empty `accepts`, then register the origin. Details and Cloudflare deploy steps: [`x402-gateway/DEPLOY.md`](./x402-gateway/DEPLOY.md).
 
+## Simulations (demo ESP32 + agent)
+
+[`simulations/`](./simulations/) runs a local Base-only loop: a WrapService-style ESP32 (GPIO 2 blink) and an x402 agent. It does not flash hardware and does not spend mainnet USDC.
+
+```bash
+cd simulations
+npm ci
+npm test
+npx tsx src/run.ts
+```
+
 This is agent-payable hardware with a live mainnet ESP32 x402 USDC-on-Base demo. It is not claimed as "the world's first" anything.
