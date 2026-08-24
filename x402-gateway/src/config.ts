@@ -7,8 +7,38 @@ export const DEFAULT_PAY_TO = "0x769e11Ed42F9b9CF19f0531d3E863B3f2C3fEE43";
 /** $0.01 USDC in atomic units. */
 export const DEFAULT_PRICE_ATOMIC = "10000";
 
-/** PayAI: Base mainnet, no API key. CDP needs CDP_API_KEY_ID / CDP_API_KEY_SECRET. */
+/**
+ * Wallet simulation + user approval often exceeds 60s. A 60s
+ * validBefore window is a common cause of "simulation failed" /
+ * expired Pay Base retries on x402scan and wallet clients.
+ */
+export const DEFAULT_MAX_TIMEOUT_SECONDS = 600;
+
+/** PayAI: Base + Solana mainnet, no API key. CDP needs CDP_API_KEY_ID / CDP_API_KEY_SECRET. */
 export const DEFAULT_FACILITATOR = "https://facilitator.payai.network";
+
+/** Solana mainnet CAIP-2 (x402 v2). */
+export const SOLANA_MAINNET_CAIP2 = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
+
+/** Legacy x402 v1 network id for Solana mainnet. */
+export const SOLANA_MAINNET_V1 = "solana";
+
+/** Circle USDC mint on Solana mainnet (6 decimals). */
+export const USDC_SOLANA = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+
+/**
+ * PayAI Solana mainnet fee-payer from GET https://facilitator.payai.network/supported.
+ * Clients must build the exact-scheme tx with this extra.feePayer or simulation fails.
+ */
+export const DEFAULT_FEE_PAYER_SOLANA =
+  "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww";
+
+/**
+ * Empty on purpose. Do not invent a Solana receive address.
+ * Set PAY_TO_SOLANA to Abhinav's Solana mainnet address (USDC ATA must exist
+ * or the first payer creates it). Until then, /x402/demo accepts Base only.
+ */
+export const DEFAULT_PAY_TO_SOLANA = "";
 
 export const DEFAULT_PUBLIC_ORIGIN = "https://x402.0xbs.org";
 export const DEFAULT_DEVICE_CONTROLLER = "https://device-controller.0xbs.org";
@@ -74,6 +104,16 @@ export interface GatewayEnv {
   FACILITATOR_URL_ALGO?: string;
   /** Optional override for the GoPlausible Algorand feePayer from GET /supported. */
   FEE_PAYER_ALGO?: string;
+  /**
+   * Solana mainnet receive address. Required before /x402/demo advertises
+   * a Solana accept (Pay Solana). Leave unset until the operator supplies
+   * a wallet that can receive USDC mint EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v.
+   */
+  PAY_TO_SOLANA?: string;
+  /** Optional override for the PayAI Solana feePayer from GET /supported. */
+  FEE_PAYER_SOLANA?: string;
+  /** Optional override for maxTimeoutSeconds on demo accepts (Base + Solana). */
+  MAX_TIMEOUT_SECONDS?: string;
 }
 
 export interface GatewayConfig {
@@ -88,6 +128,9 @@ export interface GatewayConfig {
   priceAtomicAlgo: string;
   facilitatorUrlAlgo: string;
   feePayerAlgo: string;
+  payToSolana: string;
+  feePayerSolana: string;
+  maxTimeoutSeconds: number;
 }
 
 export function loadConfig(env: GatewayEnv, requestOrigin?: string): GatewayConfig {
@@ -108,7 +151,20 @@ export function loadConfig(env: GatewayEnv, requestOrigin?: string): GatewayConf
     priceAtomicAlgo: env.PRICE_USDC_ATOMIC_ALGO || DEFAULT_PRICE_ATOMIC_ALGO,
     facilitatorUrlAlgo: trimSlash(env.FACILITATOR_URL_ALGO || DEFAULT_FACILITATOR_ALGO),
     feePayerAlgo: (env.FEE_PAYER_ALGO || DEFAULT_FEE_PAYER_ALGO).trim(),
+    payToSolana: (env.PAY_TO_SOLANA || DEFAULT_PAY_TO_SOLANA).trim(),
+    feePayerSolana: (env.FEE_PAYER_SOLANA || DEFAULT_FEE_PAYER_SOLANA).trim(),
+    maxTimeoutSeconds: parseTimeout(env.MAX_TIMEOUT_SECONDS),
   };
+}
+
+export function solanaEnabled(config: GatewayConfig): boolean {
+  return Boolean(config.payToSolana);
+}
+
+function parseTimeout(raw?: string): number {
+  const n = Number(raw);
+  if (Number.isFinite(n) && n >= 60 && n <= 3600) return Math.floor(n);
+  return DEFAULT_MAX_TIMEOUT_SECONDS;
 }
 
 export function paidResourceUrl(origin: string): string {

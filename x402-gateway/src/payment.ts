@@ -4,10 +4,14 @@ import {
   CHALLENGE_TAG,
   PRICE_USD,
   PRICE_USD_ALGO,
+  SOLANA_MAINNET_CAIP2,
+  SOLANA_MAINNET_V1,
   USDC_ALGO_MAINNET,
   USDC_BASE,
+  USDC_SOLANA,
   paidAlgoResourceUrl,
   paidResourceUrl,
+  solanaEnabled,
   type GatewayConfig,
 } from "./config.ts";
 
@@ -24,7 +28,7 @@ export function demoOutputExample(): Record<string, unknown> {
     ok: true,
     service: "0xbs-x402-demo",
     message:
-      "Payment accepted. This is the public x402 resource for 0xBs agent-payable hardware (ESP32, USDC on Base).",
+      "Payment accepted. This is the public x402 resource for 0xBs agent-payable hardware (ESP32, USDC on Base or Solana).",
     network: "base",
     asset: "USDC",
     amount: PRICE_USD,
@@ -157,7 +161,7 @@ export function v1Accept(config: GatewayConfig): Record<string, unknown> {
       "0xBs public x402 demo. Settle 0.01 USDC on Base, then receive a receipt. Agent-payable ESP32 hardware is fulfilled through the 0xBs control plane after settlement.",
     mimeType: "application/json",
     payTo: config.payTo,
-    maxTimeoutSeconds: 60,
+    maxTimeoutSeconds: config.maxTimeoutSeconds,
     asset: USDC_BASE,
     extra: { name: "USD Coin", version: "2" },
   };
@@ -170,9 +174,57 @@ export function v2Accept(config: GatewayConfig): Record<string, unknown> {
     amount: config.priceAtomic,
     asset: USDC_BASE,
     payTo: config.payTo,
-    maxTimeoutSeconds: 60,
+    maxTimeoutSeconds: config.maxTimeoutSeconds,
     extra: { name: "USD Coin", version: "2" },
   };
+}
+
+export function solanaExtra(config: GatewayConfig): Record<string, unknown> {
+  const extra: Record<string, unknown> = {};
+  if (config.feePayerSolana) extra.feePayer = config.feePayerSolana;
+  return extra;
+}
+
+export function v1AcceptSolana(config: GatewayConfig): Record<string, unknown> {
+  return {
+    scheme: "exact",
+    network: SOLANA_MAINNET_V1,
+    maxAmountRequired: config.priceAtomic,
+    resource: paidResourceUrl(config.publicOrigin),
+    description:
+      "0xBs public x402 demo. Settle 0.01 USDC on Solana, then receive a receipt. Agent-payable ESP32 hardware is fulfilled through the 0xBs control plane after settlement.",
+    mimeType: "application/json",
+    payTo: config.payToSolana,
+    maxTimeoutSeconds: config.maxTimeoutSeconds,
+    asset: USDC_SOLANA,
+    extra: solanaExtra(config),
+  };
+}
+
+export function v2AcceptSolana(config: GatewayConfig): Record<string, unknown> {
+  return {
+    scheme: "exact",
+    network: SOLANA_MAINNET_CAIP2,
+    amount: config.priceAtomic,
+    asset: USDC_SOLANA,
+    payTo: config.payToSolana,
+    maxTimeoutSeconds: config.maxTimeoutSeconds,
+    extra: solanaExtra(config),
+  };
+}
+
+/** v1 body accepts: Base always; Solana only when PAY_TO_SOLANA is set. */
+export function v1Accepts(config: GatewayConfig): Record<string, unknown>[] {
+  const accepts = [v1Accept(config)];
+  if (solanaEnabled(config)) accepts.push(v1AcceptSolana(config));
+  return accepts;
+}
+
+/** v2 header accepts: Base always; Solana only when PAY_TO_SOLANA is set. */
+export function v2Accepts(config: GatewayConfig): Record<string, unknown>[] {
+  const accepts = [v2Accept(config)];
+  if (solanaEnabled(config)) accepts.push(v2AcceptSolana(config));
+  return accepts;
 }
 
 export function paymentRequiredV1(
@@ -183,7 +235,7 @@ export function paymentRequiredV1(
   return {
     x402Version: 1,
     error: "X-PAYMENT header is required",
-    accepts: [v1Accept(config)],
+    accepts: v1Accepts(config),
     extensions: { bazaar },
     outputSchema: {
       input: bazaar.info.input,
@@ -197,18 +249,21 @@ export function paymentRequiredV2(
   method: "GET" | "POST",
 ): Record<string, unknown> {
   const bazaar = bazaarExtension(method);
+  const tags = ["x402", "hardware", "ESP32", "USDC", "Base"];
+  if (solanaEnabled(config)) tags.push("Solana");
   return {
     x402Version: 2,
     error: "Payment required",
     resource: {
       url: paidResourceUrl(config.publicOrigin),
-      description:
-        "0xBs public x402 demo — USDC on Base for agent-payable ESP32 hardware.",
+      description: solanaEnabled(config)
+        ? "0xBs public x402 demo — USDC on Base or Solana for agent-payable ESP32 hardware."
+        : "0xBs public x402 demo — USDC on Base for agent-payable ESP32 hardware.",
       mimeType: "application/json",
       serviceName: "0xBs",
-      tags: ["x402", "hardware", "ESP32", "USDC", "Base"],
+      tags,
     },
-    accepts: [v2Accept(config)],
+    accepts: v2Accepts(config),
     extensions: { bazaar },
   };
 }
@@ -240,7 +295,7 @@ export function v1AcceptAlgo(config: GatewayConfig): Record<string, unknown> {
       "0xBs Algorand Mainnet x402 receipt. Settle $1.00 USDC (ASA 31566704) through the GoPlausible facilitator, then receive a paid confirmation for this Global x402 Challenge resource.",
     mimeType: "application/json",
     payTo: config.payToAlgo,
-    maxTimeoutSeconds: 60,
+    maxTimeoutSeconds: config.maxTimeoutSeconds,
     asset: USDC_ALGO_MAINNET,
     extra: algoExtra(config),
   };
@@ -253,7 +308,7 @@ export function v2AcceptAlgo(config: GatewayConfig): Record<string, unknown> {
     amount: config.priceAtomicAlgo,
     asset: USDC_ALGO_MAINNET,
     payTo: config.payToAlgo,
-    maxTimeoutSeconds: 60,
+    maxTimeoutSeconds: config.maxTimeoutSeconds,
     extra: algoExtra(config),
   };
 }
@@ -337,8 +392,54 @@ export function decodePaymentPayload(header: string): unknown | null {
 export function paymentRequirementsFor(
   config: GatewayConfig,
   version: 1 | 2,
+  payload?: unknown,
 ): Record<string, unknown> {
-  return version === 2 ? v2Accept(config) : v1Accept(config);
+  const accepts = version === 2 ? v2Accepts(config) : v1Accepts(config);
+  return matchAccept(accepts, payload) ?? accepts[0] ?? (version === 2 ? v2Accept(config) : v1Accept(config));
+}
+
+/**
+ * Pick the accept that matches the client's signed network.
+ * Using Base requirements against a Solana payload (or the reverse) makes
+ * facilitator /verify fail and shows up as Pay Base / Pay Solana errors.
+ */
+export function matchAccept(
+  accepts: Record<string, unknown>[],
+  payload?: unknown,
+): Record<string, unknown> | undefined {
+  const network = payloadNetwork(payload);
+  if (!network) return undefined;
+  const wanted = normalizeNetwork(network);
+  return accepts.find((item) => normalizeNetwork(String(item.network ?? "")) === wanted);
+}
+
+export function payloadNetwork(payload: unknown): string | undefined {
+  if (!payload || typeof payload !== "object") return undefined;
+  const body = payload as {
+    network?: unknown;
+    accepted?: { network?: unknown };
+  };
+  if (typeof body.network === "string" && body.network.trim()) return body.network;
+  if (typeof body.accepted?.network === "string" && body.accepted.network.trim()) {
+    return body.accepted.network;
+  }
+  return undefined;
+}
+
+export function normalizeNetwork(network: string): string {
+  const n = network.trim().toLowerCase();
+  if (n === "base" || n === "eip155:8453") return "base";
+  if (
+    n === SOLANA_MAINNET_V1 ||
+    n === "solana-mainnet" ||
+    n === SOLANA_MAINNET_CAIP2.toLowerCase()
+  ) {
+    return "solana";
+  }
+  if (n === ALGORAND_MAINNET_V1 || n === ALGORAND_MAINNET_CAIP2.toLowerCase()) {
+    return "algorand";
+  }
+  return n;
 }
 
 function inferVersion(payload: unknown, fallback: 1 | 2): 1 | 2 {

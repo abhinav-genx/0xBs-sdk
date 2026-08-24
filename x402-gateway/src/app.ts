@@ -5,8 +5,10 @@ import {
   PAID_PATH_ALGO,
   PRICE_USD,
   PRICE_USD_ALGO,
+  SOLANA_MAINNET_CAIP2,
   USDC_ALGO_MAINNET,
   USDC_BASE,
+  USDC_SOLANA,
   loadConfig,
   paidAlgoResourceUrl,
   paidResourceUrl,
@@ -25,6 +27,7 @@ import {
   demoOutputExample,
   encodeAlgoPaymentRequiredHeader,
   encodePaymentRequiredHeader,
+  normalizeNetwork,
   paymentRequiredAlgoV1,
   paymentRequiredV1,
   paymentRequirementsFor,
@@ -58,7 +61,7 @@ export async function handleRequest(request: Request, env: GatewayEnv): Promise<
       {
         name: "0xBs x402 gateway",
         description:
-          "Public discovery and payable HTTP 402 resources for 0xBs. Agents pay USDC on Base (demo) or Algorand Mainnet (Global x402 Challenge); ESP32 hardware is fulfilled through the device control plane.",
+          "Public discovery and payable HTTP 402 resources for 0xBs. Agents pay USDC on Base or Solana (demo) or Algorand Mainnet (Global x402 Challenge); ESP32 hardware is fulfilled through the device control plane.",
         discovery: {
           x402scan: `${config.publicOrigin}/.well-known/x402`,
           bazaar: `${config.publicOrigin}/.well-known/x402.json`,
@@ -69,6 +72,13 @@ export async function handleRequest(request: Request, env: GatewayEnv): Promise<
         network: "base",
         asset: "USDC",
         amount: PRICE_USD,
+        solana: {
+          enabled: Boolean(config.payToSolana),
+          network: SOLANA_MAINNET_CAIP2,
+          asset: USDC_SOLANA,
+          amount: PRICE_USD,
+          payToConfigured: Boolean(config.payToSolana),
+        },
         algo: {
           path: PAID_PATH_ALGO,
           network: ALGORAND_MAINNET_CAIP2,
@@ -113,12 +123,12 @@ export async function handleRequest(request: Request, env: GatewayEnv): Promise<
     const body = [
       "# 0xBs",
       "",
-      "Agent-payable hardware control plane. ESP32 devices settle USDC on Base via x402.",
+      "Agent-payable hardware control plane. ESP32 devices settle USDC on Base or Solana via x402.",
       "Algorand Mainnet x402 (GoPlausible, Global x402 Challenge) is also payable.",
       "",
       `Discovery: ${config.publicOrigin}/.well-known/x402`,
       `OpenAPI: ${config.publicOrigin}/openapi.json`,
-      `Payable (Base $0.01 USDC): GET|POST ${paidResourceUrl(config.publicOrigin)}`,
+      `Payable (Base or Solana $0.01 USDC): GET|POST ${paidResourceUrl(config.publicOrigin)}`,
       `Payable (Algorand Mainnet $1.00 USDC): GET|POST ${paidAlgoResourceUrl(config.publicOrigin)}`,
       "Unpaid probes return HTTP 402. Paid retries return 200.",
       `Challenge tag: ${CHALLENGE_TAG}`,
@@ -155,7 +165,7 @@ export async function handlePaid(
     return paymentRequiredResponse(config, method, head);
   }
 
-  const requirements = paymentRequirementsFor(config, payment.version);
+  const requirements = paymentRequirementsFor(config, payment.version, payment.payload);
   const settled = await verifyAndSettle(
     config,
     payment.payload,
@@ -180,14 +190,18 @@ export async function handlePaid(
   }
 
   const hardware = await snapshotDevices(config.deviceControllerUrl);
+  const paidNetwork = normalizeNetwork(String(requirements.network ?? "base"));
   const body = {
     ...demoOutputExample(),
-    payTo: config.payTo,
-    asset: USDC_BASE,
+    network: paidNetwork === "solana" ? SOLANA_MAINNET_CAIP2 : "base",
+    payTo: (requirements.payTo as string) || config.payTo,
+    asset: (requirements.asset as string) || USDC_BASE,
     settlement: {
       facilitator: config.facilitatorUrl,
       transaction: settled.body.transaction ?? null,
-      network: settled.body.network ?? "eip155:8453",
+      network:
+        settled.body.network ??
+        (paidNetwork === "solana" ? SOLANA_MAINNET_CAIP2 : "eip155:8453"),
     },
     hardware,
   };

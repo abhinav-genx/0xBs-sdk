@@ -10,4 +10,7 @@ interface Env {
   PRICE_USDC_ATOMIC_ALGO?: string;
   FACILITATOR_URL_ALGO?: string;
   FEE_PAYER_ALGO?: string;
+  PAY_TO_SOLANA?: string;
+  FEE_PAYER_SOLANA?: string;
+  MAX_TIMEOUT_SECONDS?: string;
 }

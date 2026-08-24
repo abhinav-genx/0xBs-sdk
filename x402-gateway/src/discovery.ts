@@ -5,10 +5,13 @@ import {
   PAID_PATH_ALGO,
   PRICE_USD,
   PRICE_USD_ALGO,
+  SOLANA_MAINNET_CAIP2,
   USDC_ALGO_MAINNET,
   USDC_BASE,
+  USDC_SOLANA,
   paidAlgoResourceUrl,
   paidResourceUrl,
+  solanaEnabled,
   type GatewayConfig,
 } from "./config.ts";
 import { algoOutputExample, bazaarExtension, demoOutputExample } from "./payment.ts";
@@ -34,8 +37,8 @@ export function wellKnownX402scan(config: GatewayConfig): Record<string, unknown
       algo,
     ],
     instructions:
-      "Probe GET or POST /x402/demo without a payment header for USDC on Base. Probe GET or POST /x402/algo for $1.00 USDC on Algorand Mainnet (GoPlausible, tag x402-global-challenge). Expect HTTP 402 with a non-empty accepts array. Retry with X-PAYMENT (v1) or PAYMENT-SIGNATURE (v2). After settlement the same URL returns 200.",
-    tags: ["x402", "hardware", "ESP32", "USDC", "Base", "Algorand", CHALLENGE_TAG],
+      "Probe GET or POST /x402/demo without a payment header for USDC on Base (and Solana when PAY_TO_SOLANA is set). Probe GET or POST /x402/algo for $1.00 USDC on Algorand Mainnet (GoPlausible, tag x402-global-challenge). Expect HTTP 402 with a non-empty accepts array. Retry with X-PAYMENT (v1) or PAYMENT-SIGNATURE (v2). After settlement the same URL returns 200.",
+    tags: discoveryTags(config),
   };
 }
 
@@ -56,7 +59,7 @@ export function wellKnownBazaar(config: GatewayConfig): Record<string, unknown> 
     x402Version: 2,
     name: "0xBs",
     description:
-      "Agent-payable hardware control plane. Live ESP32 services settle USDC on Base via x402, then actuate over MQTT. This origin also exposes an Algorand Mainnet x402 resource for the Global x402 Challenge (GoPlausible facilitator).",
+      "Agent-payable hardware control plane. Live ESP32 services settle USDC on Base or Solana via x402, then actuate over MQTT. This origin also exposes an Algorand Mainnet x402 resource for the Global x402 Challenge (GoPlausible facilitator).",
     network: "eip155:8453",
     facilitator: config.facilitatorUrl,
     payTo: config.payTo,
@@ -68,18 +71,27 @@ export function wellKnownBazaar(config: GatewayConfig): Record<string, unknown> 
       `POST ${algo}`,
       algo,
     ],
-    tags: ["x402", "hardware", "ESP32", "USDC", "Base", "Algorand", CHALLENGE_TAG],
+    tags: discoveryTags(config),
     services: [
       {
         method: "GET",
         path: PAID_PATH,
         url: resource,
-        description:
-          "Public x402 demo resource. Unpaid probes get HTTP 402 (USDC on Base). After a valid payment the gateway returns a 200 receipt. Hardware fulfillment for operator devices is at device-controller.0xbs.org.",
+        description: solanaEnabled(config)
+          ? "Public x402 demo resource. Unpaid probes get HTTP 402 (USDC on Base or Solana). After a valid payment the gateway returns a 200 receipt. Hardware fulfillment for operator devices is at device-controller.0xbs.org."
+          : "Public x402 demo resource. Unpaid probes get HTTP 402 (USDC on Base). After a valid payment the gateway returns a 200 receipt. Hardware fulfillment for operator devices is at device-controller.0xbs.org.",
         amount: config.priceAtomic,
         asset: USDC_BASE,
         network: "eip155:8453",
+        networks: solanaEnabled(config)
+          ? ["eip155:8453", SOLANA_MAINNET_CAIP2]
+          : ["eip155:8453"],
         scheme: "exact",
+        payTo: config.payTo,
+        payToSolana: config.payToSolana || undefined,
+        extra: solanaEnabled(config)
+          ? { feePayer: config.feePayerSolana, solanaAsset: USDC_SOLANA }
+          : undefined,
         discoverable: true,
         outputSchema: {
           input: bazaar.info.input,
@@ -125,7 +137,7 @@ export function openApiSpec(config: GatewayConfig): Record<string, unknown> {
       title: "0xBs x402 gateway",
       version: "1.1.0",
       description:
-        "Public discovery + payable HTTP resources for 0xBs. Agents pay USDC on Base (x402 demo) or $1.00 USDC on Algorand Mainnet (GoPlausible, Global x402 Challenge). ESP32 hardware is fulfilled through the device control plane after Base settlement.",
+        "Public discovery + payable HTTP resources for 0xBs. Agents pay USDC on Base or Solana (x402 demo) or $1.00 USDC on Algorand Mainnet (GoPlausible, Global x402 Challenge). ESP32 hardware is fulfilled through the device control plane after demo settlement.",
     },
     servers: [{ url: config.publicOrigin }],
     paths: {
@@ -195,10 +207,10 @@ function paidOperation(
   },
 ): Record<string, unknown> {
   return {
-    summary: opts?.summary ?? "0xBs public x402 demo (USDC on Base)",
+    summary: opts?.summary ?? "0xBs public x402 demo (USDC on Base or Solana)",
     description:
       opts?.description ??
-      "Returns HTTP 402 with x402 payment requirements until paid. After a valid USDC payment on Base, returns 200 and a receipt payload.",
+      "Returns HTTP 402 with x402 payment requirements until paid. After a valid USDC payment on Base or Solana, returns 200 and a receipt payload.",
     operationId:
       method === "GET"
         ? (opts?.operationIdGet ?? "getX402Demo")
@@ -231,4 +243,11 @@ function paidOperation(
       },
     },
   };
+}
+
+function discoveryTags(config: GatewayConfig): string[] {
+  const tags = ["x402", "hardware", "ESP32", "USDC", "Base"];
+  if (solanaEnabled(config)) tags.push("Solana");
+  tags.push("Algorand", CHALLENGE_TAG);
+  return tags;
 }
