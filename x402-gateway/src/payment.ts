@@ -1,12 +1,6 @@
 import {
-  ALGORAND_MAINNET_CAIP2,
-  ALGORAND_MAINNET_V1,
-  CHALLENGE_TAG,
   PRICE_USD,
-  PRICE_USD_ALGO,
-  USDC_ALGO_MAINNET,
   USDC_BASE,
-  paidAlgoResourceUrl,
   paidResourceUrl,
   type GatewayConfig,
 } from "./config.ts";
@@ -31,23 +25,8 @@ export function demoOutputExample(): Record<string, unknown> {
   };
 }
 
-export function algoOutputExample(): Record<string, unknown> {
-  return {
-    ok: true,
-    service: "0xbs-x402-algo",
-    message:
-      "Payment accepted. This is the public Algorand Mainnet x402 resource for 0xBs. $1.00 USDC (ASA 31566704) settled through the GoPlausible facilitator.",
-    network: ALGORAND_MAINNET_CAIP2,
-    asset: "USDC",
-    amount: PRICE_USD_ALGO,
-    tag: CHALLENGE_TAG,
-  };
-}
-
-export function bazaarExtension(
-  method: "GET" | "POST",
-  example: Record<string, unknown> = demoOutputExample(),
-): BazaarExtension {
+export function bazaarExtension(method: "GET" | "POST"): BazaarExtension {
+  const example = demoOutputExample();
   if (method === "POST") {
     return {
       info: {
@@ -218,96 +197,6 @@ export function encodePaymentRequiredHeader(
   method: "GET" | "POST",
 ): string {
   return bytesToBase64(JSON.stringify(paymentRequiredV2(config, method)));
-}
-
-export function algoExtra(config: GatewayConfig): Record<string, unknown> {
-  const extra: Record<string, unknown> = {
-    name: "USDC",
-    decimals: 6,
-    tag: CHALLENGE_TAG,
-  };
-  if (config.feePayerAlgo) extra.feePayer = config.feePayerAlgo;
-  return extra;
-}
-
-export function v1AcceptAlgo(config: GatewayConfig): Record<string, unknown> {
-  return {
-    scheme: "exact",
-    network: ALGORAND_MAINNET_V1,
-    maxAmountRequired: config.priceAtomicAlgo,
-    resource: paidAlgoResourceUrl(config.publicOrigin),
-    description:
-      "0xBs Algorand Mainnet x402 receipt. Settle $1.00 USDC (ASA 31566704) through the GoPlausible facilitator, then receive a paid confirmation for this Global x402 Challenge resource.",
-    mimeType: "application/json",
-    payTo: config.payToAlgo,
-    maxTimeoutSeconds: 60,
-    asset: USDC_ALGO_MAINNET,
-    extra: algoExtra(config),
-  };
-}
-
-export function v2AcceptAlgo(config: GatewayConfig): Record<string, unknown> {
-  return {
-    scheme: "exact",
-    network: ALGORAND_MAINNET_CAIP2,
-    amount: config.priceAtomicAlgo,
-    asset: USDC_ALGO_MAINNET,
-    payTo: config.payToAlgo,
-    maxTimeoutSeconds: 60,
-    extra: algoExtra(config),
-  };
-}
-
-export function paymentRequiredAlgoV1(
-  config: GatewayConfig,
-  method: "GET" | "POST",
-): Record<string, unknown> {
-  const bazaar = bazaarExtension(method, algoOutputExample());
-  return {
-    x402Version: 1,
-    error: "X-PAYMENT header is required",
-    accepts: [v1AcceptAlgo(config)],
-    extensions: { bazaar },
-    outputSchema: {
-      input: bazaar.info.input,
-      output: bazaar.info.output,
-    },
-  };
-}
-
-export function paymentRequiredAlgoV2(
-  config: GatewayConfig,
-  method: "GET" | "POST",
-): Record<string, unknown> {
-  const bazaar = bazaarExtension(method, algoOutputExample());
-  return {
-    x402Version: 2,
-    error: "Payment required",
-    resource: {
-      url: paidAlgoResourceUrl(config.publicOrigin),
-      description:
-        "0xBs Algorand Mainnet x402 receipt — $1.00 USDC (ASA 31566704) via GoPlausible.",
-      mimeType: "application/json",
-      serviceName: "0xBs",
-      tags: ["x402", CHALLENGE_TAG, "Algorand", "USDC"],
-    },
-    accepts: [v2AcceptAlgo(config)],
-    extensions: { bazaar },
-  };
-}
-
-export function encodeAlgoPaymentRequiredHeader(
-  config: GatewayConfig,
-  method: "GET" | "POST",
-): string {
-  return bytesToBase64(JSON.stringify(paymentRequiredAlgoV2(config, method)));
-}
-
-export function paymentRequirementsForAlgo(
-  config: GatewayConfig,
-  version: 1 | 2,
-): Record<string, unknown> {
-  return version === 2 ? v2AcceptAlgo(config) : v1AcceptAlgo(config);
 }
 
 export function readPaymentHeader(request: Request): {

@@ -1,17 +1,11 @@
 import {
-  ALGORAND_MAINNET_CAIP2,
-  CHALLENGE_TAG,
   PAID_PATH,
-  PAID_PATH_ALGO,
   PRICE_USD,
-  PRICE_USD_ALGO,
-  USDC_ALGO_MAINNET,
   USDC_BASE,
-  paidAlgoResourceUrl,
   paidResourceUrl,
   type GatewayConfig,
 } from "./config.ts";
-import { algoOutputExample, bazaarExtension, demoOutputExample } from "./payment.ts";
+import { bazaarExtension, demoOutputExample } from "./payment.ts";
 
 /**
  * x402scan compatibility document.
@@ -22,20 +16,11 @@ import { algoOutputExample, bazaarExtension, demoOutputExample } from "./payment
  */
 export function wellKnownX402scan(config: GatewayConfig): Record<string, unknown> {
   const resource = paidResourceUrl(config.publicOrigin);
-  const algo = paidAlgoResourceUrl(config.publicOrigin);
   return {
     version: 1,
-    resources: [
-      `GET ${resource}`,
-      `POST ${resource}`,
-      resource,
-      `GET ${algo}`,
-      `POST ${algo}`,
-      algo,
-    ],
+    resources: [`GET ${resource}`, `POST ${resource}`, resource],
     instructions:
-      "Probe GET or POST /x402/demo without a payment header for USDC on Base. Probe GET or POST /x402/algo for $1.00 USDC on Algorand Mainnet (GoPlausible, tag x402-global-challenge). Expect HTTP 402 with a non-empty accepts array. Retry with X-PAYMENT (v1) or PAYMENT-SIGNATURE (v2). After settlement the same URL returns 200.",
-    tags: ["x402", "hardware", "ESP32", "USDC", "Base", "Algorand", CHALLENGE_TAG],
+      "Probe GET or POST /x402/demo without a payment header. Expect HTTP 402 with a non-empty accepts array (USDC on Base). Retry with X-PAYMENT (v1) or PAYMENT-SIGNATURE (v2). After settlement the same URL returns 200.",
   };
 }
 
@@ -48,27 +33,17 @@ export function wellKnownX402scan(config: GatewayConfig): Record<string, unknown
  */
 export function wellKnownBazaar(config: GatewayConfig): Record<string, unknown> {
   const resource = paidResourceUrl(config.publicOrigin);
-  const algo = paidAlgoResourceUrl(config.publicOrigin);
   const bazaar = bazaarExtension("GET");
-  const algoBazaar = bazaarExtension("GET", algoOutputExample());
   return {
     version: 1,
     x402Version: 2,
     name: "0xBs",
     description:
-      "Agent-payable hardware control plane. Live ESP32 services settle USDC on Base via x402, then actuate over MQTT. This origin also exposes an Algorand Mainnet x402 resource for the Global x402 Challenge (GoPlausible facilitator).",
+      "Agent-payable hardware control plane. Live ESP32 services settle USDC on Base via x402, then actuate over MQTT. This origin exposes a public HTTP 402 resource for directory scanners.",
     network: "eip155:8453",
     facilitator: config.facilitatorUrl,
     payTo: config.payTo,
-    resources: [
-      `GET ${resource}`,
-      `POST ${resource}`,
-      resource,
-      `GET ${algo}`,
-      `POST ${algo}`,
-      algo,
-    ],
-    tags: ["x402", "hardware", "ESP32", "USDC", "Base", "Algorand", CHALLENGE_TAG],
+    resources: [`GET ${resource}`, `POST ${resource}`, resource],
     services: [
       {
         method: "GET",
@@ -86,31 +61,6 @@ export function wellKnownBazaar(config: GatewayConfig): Record<string, unknown> 
           output: bazaar.info.output,
         },
       },
-      {
-        method: "GET",
-        path: PAID_PATH_ALGO,
-        url: algo,
-        description:
-          "Algorand Mainnet x402 receipt for the Global x402 Challenge. Unpaid probes get HTTP 402 for $1.00 USDC (ASA 31566704) via the GoPlausible facilitator. After a valid payment the gateway returns a 200 settlement receipt.",
-        amount: config.priceAtomicAlgo,
-        asset: USDC_ALGO_MAINNET,
-        network: ALGORAND_MAINNET_CAIP2,
-        scheme: "exact",
-        payTo: config.payToAlgo,
-        facilitator: config.facilitatorUrlAlgo,
-        discoverable: true,
-        tag: CHALLENGE_TAG,
-        extra: {
-          name: "USDC",
-          decimals: 6,
-          feePayer: config.feePayerAlgo,
-          tag: CHALLENGE_TAG,
-        },
-        outputSchema: {
-          input: algoBazaar.info.input,
-          output: algoBazaar.info.output,
-        },
-      },
     ],
   };
 }
@@ -118,52 +68,19 @@ export function wellKnownBazaar(config: GatewayConfig): Record<string, unknown> 
 /** OpenAPI-first discovery for x402scan. GET /openapi.json */
 export function openApiSpec(config: GatewayConfig): Record<string, unknown> {
   const example = demoOutputExample();
-  const algoExample = algoOutputExample();
   return {
     openapi: "3.1.0",
     info: {
       title: "0xBs x402 gateway",
-      version: "1.1.0",
+      version: "1.0.0",
       description:
-        "Public discovery + payable HTTP resources for 0xBs. Agents pay USDC on Base (x402 demo) or $1.00 USDC on Algorand Mainnet (GoPlausible, Global x402 Challenge). ESP32 hardware is fulfilled through the device control plane after Base settlement.",
+        "Public discovery + payable HTTP resource for 0xBs. Agents pay USDC on Base (x402); ESP32 hardware is fulfilled through the device control plane after settlement.",
     },
     servers: [{ url: config.publicOrigin }],
     paths: {
       [PAID_PATH]: {
         get: paidOperation("GET", config.payTo, example),
         post: paidOperation("POST", config.payTo, example),
-      },
-      [PAID_PATH_ALGO]: {
-        get: paidOperation(
-          "GET",
-          config.payToAlgo,
-          algoExample,
-          {
-            summary: "0xBs Algorand Mainnet x402 ($1.00 USDC)",
-            description:
-              "Returns HTTP 402 with Algorand Mainnet USDC (ASA 31566704) payment requirements until paid via the GoPlausible facilitator. After a valid $1.00 USDC payment, returns 200 and a receipt. Tagged x402-global-challenge.",
-            operationIdGet: "getX402Algo",
-            operationIdPost: "postX402Algo",
-            network: ALGORAND_MAINNET_CAIP2,
-            asset: USDC_ALGO_MAINNET,
-            price: PRICE_USD_ALGO,
-          },
-        ),
-        post: paidOperation(
-          "POST",
-          config.payToAlgo,
-          algoExample,
-          {
-            summary: "0xBs Algorand Mainnet x402 ($1.00 USDC)",
-            description:
-              "Returns HTTP 402 with Algorand Mainnet USDC (ASA 31566704) payment requirements until paid via the GoPlausible facilitator. After a valid $1.00 USDC payment, returns 200 and a receipt. Tagged x402-global-challenge.",
-            operationIdGet: "getX402Algo",
-            operationIdPost: "postX402Algo",
-            network: ALGORAND_MAINNET_CAIP2,
-            asset: USDC_ALGO_MAINNET,
-            price: PRICE_USD_ALGO,
-          },
-        ),
       },
     },
     components: {
@@ -184,31 +101,18 @@ function paidOperation(
   method: "GET" | "POST",
   payTo: string,
   example: Record<string, unknown>,
-  opts?: {
-    summary?: string;
-    description?: string;
-    operationIdGet?: string;
-    operationIdPost?: string;
-    network?: string;
-    asset?: string;
-    price?: string;
-  },
 ): Record<string, unknown> {
   return {
-    summary: opts?.summary ?? "0xBs public x402 demo (USDC on Base)",
+    summary: "0xBs public x402 demo (USDC on Base)",
     description:
-      opts?.description ??
       "Returns HTTP 402 with x402 payment requirements until paid. After a valid USDC payment on Base, returns 200 and a receipt payload.",
-    operationId:
-      method === "GET"
-        ? (opts?.operationIdGet ?? "getX402Demo")
-        : (opts?.operationIdPost ?? "postX402Demo"),
+    operationId: method === "GET" ? "getX402Demo" : "postX402Demo",
     security: [{ x402: [] }],
     "x-payment-info": {
       protocols: ["x402"],
-      price: { mode: "fixed", currency: "USD", amount: opts?.price ?? PRICE_USD },
-      network: opts?.network ?? "eip155:8453",
-      asset: opts?.asset ?? USDC_BASE,
+      price: { mode: "fixed", currency: "USD", amount: PRICE_USD },
+      network: "eip155:8453",
+      asset: USDC_BASE,
       payTo,
     },
     responses: {

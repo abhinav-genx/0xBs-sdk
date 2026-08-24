@@ -9,10 +9,6 @@ const env: GatewayEnv = {
   FACILITATOR_URL: process.env.FACILITATOR_URL,
   PUBLIC_ORIGIN: process.env.PUBLIC_ORIGIN || `http://127.0.0.1:${port}`,
   DEVICE_CONTROLLER_URL: process.env.DEVICE_CONTROLLER_URL,
-  PAY_TO_ALGO: process.env.PAY_TO_ALGO,
-  PRICE_USDC_ATOMIC_ALGO: process.env.PRICE_USDC_ATOMIC_ALGO,
-  FACILITATOR_URL_ALGO: process.env.FACILITATOR_URL_ALGO,
-  FEE_PAYER_ALGO: process.env.FEE_PAYER_ALGO,
 };
 
 const server = createServer(async (req, res) => {

@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Public x402 discovery + payable HTTP 402 resources for 0xBs (USDC on Base and Algorand Mainnet).",
+  "description": "Public x402 discovery + payable HTTP 402 resource for 0xBs (USDC on Base).",
   "scripts": {
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",

@@ -16,46 +16,6 @@ export const DEFAULT_DEVICE_CONTROLLER = "https://device-controller.0xbs.org";
 export const PAID_PATH = "/x402/demo";
 export const PRICE_USD = "0.01";
 
-/**
- * Algorand Mainnet CAIP-2 from @x402/avm / GoPlausible docs
- * (GET https://facilitator.goplausible.xyz/supported).
- */
-export const ALGORAND_MAINNET_CAIP2 =
-  "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73ktiC1qzkkit8=";
-
-/** Legacy x402 v1 network id; facilitators map this to ALGORAND_MAINNET_CAIP2. */
-export const ALGORAND_MAINNET_V1 = "algorand-mainnet";
-
-/** USDC ASA on Algorand Mainnet (6 decimals). */
-export const USDC_ALGO_MAINNET = "31566704";
-
-/**
- * GoPlausible hosted facilitator. Same URL for Testnet and Mainnet;
- * network/asset in the 402 accepts select the chain.
- * Docs: https://facilitator.goplausible.xyz/docs
- */
-export const DEFAULT_FACILITATOR_ALGO = "https://facilitator.goplausible.xyz";
-
-/**
- * Facilitator fee-payer published on GET /supported for Algorand Mainnet.
- * Not a merchant address. Override with FEE_PAYER_ALGO if GoPlausible rotates it.
- */
-export const DEFAULT_FEE_PAYER_ALGO =
-  "ZMFK2OI7ZBD2U27ISERZC4S6LKM6WMFJPZQ4MYNJDZ2VNBNMBA67RA22AA";
-
-/** $1.00 USDC in atomic units (6 decimals). */
-export const DEFAULT_PRICE_ATOMIC_ALGO = "1000000";
-
-export const PRICE_USD_ALGO = "1.00";
-export const PAID_PATH_ALGO = "/x402/algo";
-export const CHALLENGE_TAG = "x402-global-challenge";
-
-/**
- * Empty on purpose. Do not invent a Mainnet receive address.
- * Set PAY_TO_ALGO to Abhinav's Algorand Mainnet address (USDC ASA 31566704 opt-in).
- */
-export const DEFAULT_PAY_TO_ALGO = "";
-
 export interface GatewayEnv {
   PAY_TO?: string;
   PRICE_USDC_ATOMIC?: string;
@@ -65,15 +25,6 @@ export interface GatewayEnv {
   /** Optional. Only needed if FACILITATOR_URL is the Coinbase CDP facilitator. */
   CDP_API_KEY_ID?: string;
   CDP_API_KEY_SECRET?: string;
-  /**
-   * Algorand Mainnet receive address. Required for a real $1 USDC payout.
-   * Leave unset until the operator supplies an address opted in to USDC ASA 31566704.
-   */
-  PAY_TO_ALGO?: string;
-  PRICE_USDC_ATOMIC_ALGO?: string;
-  FACILITATOR_URL_ALGO?: string;
-  /** Optional override for the GoPlausible Algorand feePayer from GET /supported. */
-  FEE_PAYER_ALGO?: string;
 }
 
 export interface GatewayConfig {
@@ -84,10 +35,6 @@ export interface GatewayConfig {
   deviceControllerUrl: string;
   cdpApiKeyId: string;
   cdpApiKeySecret: string;
-  payToAlgo: string;
-  priceAtomicAlgo: string;
-  facilitatorUrlAlgo: string;
-  feePayerAlgo: string;
 }
 
 export function loadConfig(env: GatewayEnv, requestOrigin?: string): GatewayConfig {
@@ -104,19 +51,11 @@ export function loadConfig(env: GatewayEnv, requestOrigin?: string): GatewayConf
     ),
     cdpApiKeyId: env.CDP_API_KEY_ID || "",
     cdpApiKeySecret: env.CDP_API_KEY_SECRET || "",
-    payToAlgo: (env.PAY_TO_ALGO || DEFAULT_PAY_TO_ALGO).trim(),
-    priceAtomicAlgo: env.PRICE_USDC_ATOMIC_ALGO || DEFAULT_PRICE_ATOMIC_ALGO,
-    facilitatorUrlAlgo: trimSlash(env.FACILITATOR_URL_ALGO || DEFAULT_FACILITATOR_ALGO),
-    feePayerAlgo: (env.FEE_PAYER_ALGO || DEFAULT_FEE_PAYER_ALGO).trim(),
   };
 }
 
 export function paidResourceUrl(origin: string): string {
   return `${trimSlash(origin)}${PAID_PATH}`;
-}
-
-export function paidAlgoResourceUrl(origin: string): string {
-  return `${trimSlash(origin)}${PAID_PATH_ALGO}`;
 }
 
 export function requestOrigin(request: Request): string {
