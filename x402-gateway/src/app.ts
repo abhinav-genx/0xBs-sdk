@@ -1,8 +1,14 @@
 import {
+  ALGORAND_MAINNET_CAIP2,
+  CHALLENGE_TAG,
   PAID_PATH,
+  PAID_PATH_ALGO,
   PRICE_USD,
+  PRICE_USD_ALGO,
+  USDC_ALGO_MAINNET,
   USDC_BASE,
   loadConfig,
+  paidAlgoResourceUrl,
   paidResourceUrl,
   requestOrigin,
   type GatewayEnv,
@@ -14,11 +20,15 @@ import {
 } from "./discovery.ts";
 import { verifyAndSettle } from "./facilitator.ts";
 import {
+  algoOutputExample,
   bytesToBase64,
   demoOutputExample,
+  encodeAlgoPaymentRequiredHeader,
   encodePaymentRequiredHeader,
+  paymentRequiredAlgoV1,
   paymentRequiredV1,
   paymentRequirementsFor,
+  paymentRequirementsForAlgo,
   readPaymentHeader,
 } from "./payment.ts";
 
@@ -48,16 +58,26 @@ export async function handleRequest(request: Request, env: GatewayEnv): Promise<
       {
         name: "0xBs x402 gateway",
         description:
-          "Public discovery and a payable HTTP 402 resource for 0xBs. Agents pay USDC on Base; ESP32 hardware is fulfilled through the device control plane.",
+          "Public discovery and payable HTTP 402 resources for 0xBs. Agents pay USDC on Base (demo) or Algorand Mainnet (Global x402 Challenge); ESP32 hardware is fulfilled through the device control plane.",
         discovery: {
           x402scan: `${config.publicOrigin}/.well-known/x402`,
           bazaar: `${config.publicOrigin}/.well-known/x402.json`,
           openapi: `${config.publicOrigin}/openapi.json`,
         },
         payable: paidResourceUrl(config.publicOrigin),
+        payableAlgo: paidAlgoResourceUrl(config.publicOrigin),
         network: "base",
         asset: "USDC",
         amount: PRICE_USD,
+        algo: {
+          path: PAID_PATH_ALGO,
+          network: ALGORAND_MAINNET_CAIP2,
+          asset: USDC_ALGO_MAINNET,
+          amount: PRICE_USD_ALGO,
+          facilitator: config.facilitatorUrlAlgo,
+          tag: CHALLENGE_TAG,
+          payToConfigured: Boolean(config.payToAlgo),
+        },
         claims: [
           "Agent-payable hardware",
           "Live mainnet ESP32 x402 USDC on Base",
@@ -94,11 +114,14 @@ export async function handleRequest(request: Request, env: GatewayEnv): Promise<
       "# 0xBs",
       "",
       "Agent-payable hardware control plane. ESP32 devices settle USDC on Base via x402.",
+      "Algorand Mainnet x402 (GoPlausible, Global x402 Challenge) is also payable.",
       "",
       `Discovery: ${config.publicOrigin}/.well-known/x402`,
       `OpenAPI: ${config.publicOrigin}/openapi.json`,
-      `Payable: GET|POST ${paidResourceUrl(config.publicOrigin)}`,
+      `Payable (Base $0.01 USDC): GET|POST ${paidResourceUrl(config.publicOrigin)}`,
+      `Payable (Algorand Mainnet $1.00 USDC): GET|POST ${paidAlgoResourceUrl(config.publicOrigin)}`,
       "Unpaid probes return HTTP 402. Paid retries return 200.",
+      `Challenge tag: ${CHALLENGE_TAG}`,
       "",
     ].join("\n");
     return new Response(method === "HEAD" ? null : body, {
@@ -109,6 +132,10 @@ export async function handleRequest(request: Request, env: GatewayEnv): Promise<
 
   if (path === PAID_PATH && (method === "GET" || method === "POST" || method === "HEAD")) {
     return handlePaid(request, env, method === "POST" ? "POST" : "GET", method === "HEAD");
+  }
+
+  if (path === PAID_PATH_ALGO && (method === "GET" || method === "POST" || method === "HEAD")) {
+    return handlePaidAlgo(request, env, method === "POST" ? "POST" : "GET", method === "HEAD");
   }
 
   return json(404, { error: "not found" });
@@ -163,6 +190,63 @@ export async function handlePaid(
       network: settled.body.network ?? "eip155:8453",
     },
     hardware,
+  };
+
+  return json(200, body, head, {
+    "PAYMENT-RESPONSE": bytesToBase64(JSON.stringify(settled.body)),
+  });
+}
+
+export async function handlePaidAlgo(
+  request: Request,
+  env: GatewayEnv,
+  method: "GET" | "POST",
+  head = false,
+): Promise<Response> {
+  const origin = requestOrigin(request);
+  const config = loadConfig(env, origin);
+  const payment = readPaymentHeader(request);
+
+  if (!payment) {
+    return json(402, paymentRequiredAlgoV1(config, method), head, {
+      "PAYMENT-REQUIRED": encodeAlgoPaymentRequiredHeader(config, method),
+    });
+  }
+
+  const requirements = paymentRequirementsForAlgo(config, payment.version);
+  const settled = await verifyAndSettle(
+    config,
+    payment.payload,
+    requirements,
+    payment.version,
+    config.facilitatorUrlAlgo,
+  );
+
+  if (!settled.ok) {
+    const challenge = paymentRequiredAlgoV1(config, method);
+    return json(
+      402,
+      {
+        ...challenge,
+        error: "payment verify/settle failed",
+        detail: settled.detail,
+      },
+      head,
+      {
+        "PAYMENT-REQUIRED": encodeAlgoPaymentRequiredHeader(config, method),
+      },
+    );
+  }
+
+  const body = {
+    ...algoOutputExample(),
+    payTo: config.payToAlgo,
+    asset: USDC_ALGO_MAINNET,
+    settlement: {
+      facilitator: config.facilitatorUrlAlgo,
+      transaction: settled.body.transaction ?? null,
+      network: settled.body.network ?? ALGORAND_MAINNET_CAIP2,
+    },
   };
 
   return json(200, body, head, {

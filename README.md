@@ -96,16 +96,20 @@ Firmware talks MQTT. Scanners (x402scan, Agentic.Market / Bazaar) need a **publi
 | x402scan discovery | `https://x402.0xbs.org/.well-known/x402` |
 | Bazaar-style catalog | `https://x402.0xbs.org/.well-known/x402.json` |
 | OpenAPI | `https://x402.0xbs.org/openapi.json` |
-| Payable resource | `GET` or `POST` `https://x402.0xbs.org/x402/demo` |
+| Payable resource (Base $0.01) | `GET` or `POST` `https://x402.0xbs.org/x402/demo` |
+| Payable resource (Algorand Mainnet $1.00) | `GET` or `POST` `https://x402.0xbs.org/x402/algo` |
 
-Unpaid probe (must be **HTTP 402**, USDC on Base, amount `"10000"` = $0.01):
+Unpaid probe (must be **HTTP 402**):
 
 ```bash
 curl -sS -D - https://x402.0xbs.org/.well-known/x402
-curl -sS -D - https://x402.0xbs.org/x402/demo
+curl -sS -D - https://x402.0xbs.org/x402/demo   # Base, 10000 atomic = $0.01
+curl -sS -D - https://x402.0xbs.org/x402/algo   # Algorand Mainnet, 1000000 atomic = $1.00
 ```
 
 Paid retry: send a real x402 payment (`X-PAYMENT` v1 or `PAYMENT-SIGNATURE` v2). Same URL returns **200** and a JSON receipt. Do not invent a payment header.
+
+`/x402/algo` is the [Global x402 Challenge](https://algorand.co/global-x402-challenge) path (GoPlausible facilitator, tag `x402-global-challenge`). Deploy requires `PAY_TO_ALGO` — see [`x402-gateway/DEPLOY.md`](./x402-gateway/DEPLOY.md).
 
 How scanners should index: fetch `/.well-known/x402` (or `/openapi.json`), probe each resource without payment, require 402 + non-empty `accepts`, then register the origin. Details and Cloudflare deploy steps: [`x402-gateway/DEPLOY.md`](./x402-gateway/DEPLOY.md).
 

@@ -12,8 +12,9 @@ export async function verifyAndSettle(
   paymentPayload: unknown,
   paymentRequirements: Record<string, unknown>,
   x402Version: 1 | 2,
+  facilitatorUrl = config.facilitatorUrl,
 ): Promise<FacilitatorResult> {
-  const verify = await facilitatorPost(config, "/verify", {
+  const verify = await facilitatorPost(config, facilitatorUrl, "/verify", {
     x402Version,
     paymentPayload,
     paymentRequirements,
@@ -26,7 +27,7 @@ export async function verifyAndSettle(
     };
   }
 
-  const settle = await facilitatorPost(config, "/settle", {
+  const settle = await facilitatorPost(config, facilitatorUrl, "/settle", {
     x402Version,
     paymentPayload,
     paymentRequirements,
@@ -47,15 +48,20 @@ export async function verifyAndSettle(
 
 async function facilitatorPost(
   config: GatewayConfig,
+  facilitatorUrl: string,
   path: string,
   body: Record<string, unknown>,
 ): Promise<FacilitatorResult> {
-  const url = `${config.facilitatorUrl}${path}`;
+  const url = `${facilitatorUrl}${path}`;
   const headers: Record<string, string> = {
     "content-type": "application/json",
     accept: "application/json",
   };
-  if (config.cdpApiKeyId && config.cdpApiKeySecret) {
+  if (
+    facilitatorUrl === config.facilitatorUrl &&
+    config.cdpApiKeyId &&
+    config.cdpApiKeySecret
+  ) {
     headers.Authorization = `Bearer ${config.cdpApiKeyId}:${config.cdpApiKeySecret}`;
   }
 
