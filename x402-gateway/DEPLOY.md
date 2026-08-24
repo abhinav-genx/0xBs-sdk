@@ -21,12 +21,18 @@ If you also want apex discovery, add a Vercel rewrite or Cloudflare custom domai
 - `https://0xbs.org/.well-known/x402`
 - `https://0xbs.org/.well-known/x402.json`
 
-The payable URL scanners should index:
+Payable URLs scanners should index:
 
 ```
 GET https://x402.0xbs.org/x402/demo
 POST https://x402.0xbs.org/x402/demo
+GET https://x402.0xbs.org/x402/algo
+POST https://x402.0xbs.org/x402/algo
 ```
+
+`/x402/demo` is unchanged: **$0.01 USDC on Base** via PayAI.
+
+`/x402/algo` is the [Global x402 Challenge](https://algorand.co/global-x402-challenge) resource: **$1.00 USDC on Algorand Mainnet** via [GoPlausible](https://facilitator.goplausible.xyz). It will not receive real USDC until `PAY_TO_ALGO` is set to Abhinav's Mainnet address (opted in to USDC ASA `31566704`) and the Worker is redeployed.
 
 ## 1. Cloudflare Worker (this folder)
 
@@ -54,7 +60,9 @@ DNS: CNAME `x402` → the workers.dev target Wrangler prints, **or** add the hos
 ```bash
 curl -sS -D - https://x402.0xbs.org/.well-known/x402
 curl -sS -D - https://x402.0xbs.org/x402/demo
+curl -sS -D - https://x402.0xbs.org/x402/algo
 # Expect: HTTP 402, accepts[], PAYMENT-REQUIRED header
+# /x402/demo: Base, 10000 atomic. /x402/algo: Algorand Mainnet, 1000000 atomic.
 ```
 
 Local (no deploy):
@@ -65,6 +73,7 @@ npm test
 npx wrangler dev --ip 127.0.0.1 --port 8787
 curl -sS -D - http://127.0.0.1:8787/.well-known/x402
 curl -sS -D - http://127.0.0.1:8787/x402/demo
+curl -sS -D - http://127.0.0.1:8787/x402/algo
 ```
 
 ## 2. Secrets / env (do not invent keys)
@@ -73,13 +82,46 @@ Nothing in this Worker is a private key. Settlement is facilitator-side.
 
 | Name | Secret? | Required | Default / notes |
 | --- | --- | --- | --- |
-| `PAY_TO` | no | yes for real payouts | Default is `0x769e11Ed42F9b9CF19f0531d3E863B3f2C3fEE43` — the merchant from the public Base demo tx `0xfa081a6d…` (0.01 USDC). Change it to **your** operator wallet. |
-| `PRICE_USDC_ATOMIC` | no | no | `10000` = $0.01 USDC (6 decimals). |
+| `PAY_TO` | no | yes for real Base payouts | Default is `0x769e11Ed42F9b9CF19f0531d3E863B3f2C3fEE43` — the merchant from the public Base demo tx `0xfa081a6d…` (0.01 USDC). Change it to **your** operator wallet. |
+| `PRICE_USDC_ATOMIC` | no | no | `10000` = $0.01 USDC (6 decimals). Base `/x402/demo` only. |
 | `FACILITATOR_URL` | no | no | `https://facilitator.payai.network` — Base mainnet, **no API key**. |
+| `PAY_TO_ALGO` | no | **yes for a real $1 Algorand payout** | **Empty / TODO.** Do not invent an address. Set this to Abhinav's Algorand Mainnet address after opting that account in to USDC ASA `31566704`. |
+| `PRICE_USDC_ATOMIC_ALGO` | no | no | `1000000` = $1.00 USDC (6 decimals). Algorand `/x402/algo` only. |
+| `FACILITATOR_URL_ALGO` | no | no | `https://facilitator.goplausible.xyz` — documented GoPlausible facilitator ([docs](https://facilitator.goplausible.xyz/docs)). **No API key.** Same URL for Testnet and Mainnet; the 402 `network` / `asset` select Mainnet. |
+| `FEE_PAYER_ALGO` | no | no | GoPlausible Algorand `feePayer` from [GET /supported](https://facilitator.goplausible.xyz/supported). Default `ZMFK2OI7ZBD2U27ISERZC4S6LKM6WMFJPZQ4MYNJDZ2VNBNMBA67RA22AA`. Update if they rotate it. |
 | `PUBLIC_ORIGIN` | no | yes in production | `https://x402.0xbs.org` so discovery URLs are absolute and stable. |
-| `DEVICE_CONTROLLER_URL` | no | no | `https://device-controller.0xbs.org` — used only to attach a catalog snapshot after payment. |
-| `CDP_API_KEY_ID` | **yes** | only if you switch facilitator to Coinbase CDP | Do not commit. `wrangler secret put CDP_API_KEY_ID` |
-| `CDP_API_KEY_SECRET` | **yes** | only if you switch facilitator to Coinbase CDP | Do not commit. `wrangler secret put CDP_API_KEY_SECRET` |
+| `DEVICE_CONTROLLER_URL` | no | no | `https://device-controller.0xbs.org` — used only to attach a catalog snapshot after **Base** payment. |
+| `CDP_API_KEY_ID` | **yes** | only if you switch the **Base** facilitator to Coinbase CDP | Do not commit. `wrangler secret put CDP_API_KEY_ID` |
+| `CDP_API_KEY_SECRET` | **yes** | only if you switch the **Base** facilitator to Coinbase CDP | Do not commit. `wrangler secret put CDP_API_KEY_SECRET` |
+
+GoPlausible does **not** need secrets for verify/settle. Do not commit mnemonics or private keys.
+
+### Set the Algorand receive address, then deploy
+
+```bash
+# After you have a Mainnet account opted in to USDC ASA 31566704:
+npx wrangler secret put PAY_TO_ALGO
+# or set vars.PAY_TO_ALGO in wrangler.jsonc / the Cloudflare dashboard, then:
+npx wrangler deploy
+```
+
+`PAY_TO_ALGO` is not secret (it is the public receive address in every 402). Using `wrangler secret put` is optional; a Wrangler var or dashboard var is enough. Do **not** put a spending key on this Worker.
+
+### Pay $1 to verify (after merge + deploy)
+
+1. `curl -sS https://x402.0xbs.org/x402/algo` — confirm 402, `payTo` is your address, `maxAmountRequired` is `"1000000"`, `extra.tag` is `x402-global-challenge`.
+2. Pay with an Algorand x402 client (`@x402/fetch` + `@x402/avm`) against `https://x402.0xbs.org/x402/algo`. See [x402 on Algorand](https://dev.algorand.co/resources/x402-on-algorand/) (use Mainnet CAIP-2 + USDC ASA `31566704`, not the Testnet example values).
+3. Confirm HTTP 200, then USDC in `PAY_TO_ALGO`.
+4. After the first real settle, check Bazaar / leaderboard:
+
+```bash
+curl -s "https://facilitator.goplausible.xyz/discovery/resources?limit=1000" \
+  | jq '.items[] | select(.resourceUrl | contains("x402.0xbs.org"))'
+curl -s "https://facilitator.goplausible.xyz/data/leaderboards?cat=merchants&limit=200&range=all&env=mainnet&src=x402-global-challenge" \
+  | jq '.items[] | select(.address=="YOUR_PAY_TO_ALGO")'
+```
+
+Register the challenge entry on [algorand.co/global-x402-challenge](https://algorand.co/global-x402-challenge). Attribution requires the `x402-global-challenge` tag (already in `extra`) **before** the first counted payment.
 
 To use Coinbase CDP instead of PayAI:
 
@@ -124,5 +166,6 @@ Keep the Worker demo as the stable, always-on 402. When a demo ESP32 is online, 
 After the Worker is reachable:
 
 1. [x402scan register](https://www.x402scan.com/resources/register) — origin `https://x402.0xbs.org`
-2. Confirm `npx -y @agentcash/discovery x402.0xbs.org -v` lists `/x402/demo`
-3. First successful PayAI settle can catalog the `bazaar` extension into Agentic.Market / Bazaar
+2. Confirm `npx -y @agentcash/discovery x402.0xbs.org -v` lists `/x402/demo` and `/x402/algo`
+3. First successful PayAI settle can catalog the Base `bazaar` extension into Agentic.Market / Bazaar
+4. First successful GoPlausible Mainnet settle catalogs `/x402/algo` into the GoPlausible Bazaar (challenge tag `x402-global-challenge`)

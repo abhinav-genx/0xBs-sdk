@@ -18,11 +18,22 @@
   // Public, non-secret operator settings. Override per-environment.
   // PAY_TO default is the merchant address from the public Base USDC
   // demo settlement 0xfa081a6d… (0.01 USDC). Change it to your wallet.
+  //
+  // Algorand Mainnet (Global x402 Challenge):
+  // PAY_TO_ALGO is empty on purpose — do not invent a receive address.
+  // Set it to Abhinav's Algorand Mainnet address after opting that
+  // account in to USDC ASA 31566704, then redeploy.
+  // FACILITATOR_URL_ALGO and FEE_PAYER_ALGO come from
+  // https://facilitator.goplausible.xyz (GET /supported, OpenAPI /docs).
   "vars": {
     "PAY_TO": "0x769e11Ed42F9b9CF19f0531d3E863B3f2C3fEE43",
     "PRICE_USDC_ATOMIC": "10000",
     "FACILITATOR_URL": "https://facilitator.payai.network",
     "PUBLIC_ORIGIN": "https://x402.0xbs.org",
-    "DEVICE_CONTROLLER_URL": "https://device-controller.0xbs.org"
+    "DEVICE_CONTROLLER_URL": "https://device-controller.0xbs.org",
+    "PAY_TO_ALGO": "",
+    "PRICE_USDC_ATOMIC_ALGO": "1000000",
+    "FACILITATOR_URL_ALGO": "https://facilitator.goplausible.xyz",
+    "FEE_PAYER_ALGO": "ZMFK2OI7ZBD2U27ISERZC4S6LKM6WMFJPZQ4MYNJDZ2VNBNMBA67RA22AA"
   }
 }
