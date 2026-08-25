@@ -5,7 +5,9 @@
   "type": "module",
   "description": "Local demo ESP32 + x402 agent simulations (Base USDC only).",
   "scripts": {
-    "start": "tsx src/run.ts",
+    "start": "tsx src/serve.ts",
+    "agent": "tsx src/agent/cli.ts",
+    "demo": "tsx src/run.ts",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

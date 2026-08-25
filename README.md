@@ -115,13 +115,14 @@ How scanners should index: fetch `/.well-known/x402` (or `/openapi.json`), probe
 
 ## Simulations (demo ESP32 + agent)
 
-[`simulations/`](./simulations/) runs a local Base-only loop: a WrapService-style ESP32 (GPIO 2 blink) and an x402 agent. It does not flash hardware and does not spend mainnet USDC.
+[`simulations/`](./simulations/) runs a local Base-only loop: a WrapService-style ESP32 (GPIO 2 blink) and an HTTP x402 agent. The agent never talks MQTT. It does not flash hardware and does not spend mainnet USDC.
 
 ```bash
 cd simulations
 npm ci
-npm test
-npx tsx src/run.ts
+npm start          # ESP32 + control plane
+npm run agent      # other terminal: pay wrap() over HTTP
+npm run demo       # one-shot
 ```
 
 This is agent-payable hardware with a live mainnet ESP32 x402 USDC-on-Base demo. It is not claimed as "the world's first" anything.

@@ -1,34 +1,38 @@
 # Simulations
 
-Local **demo ESP32** + **x402 agent** loop for this repo. Base USDC only. Solana is not advertised.
+Local **demo ESP32** + **HTTP x402 agent**, the same loop as a real board:
 
-This does **not** flash a physical board and does **not** spend mainnet USDC. The ESP32 speaks the firmware MQTT JSON (`GET_QUOTE` / `GET_RESULT`) from [`src/OxBS.cpp`](../src/OxBS.cpp). The agent pays with a mocked PayAI facilitator, the same way [`x402-gateway/test/gateway.test.ts`](../x402-gateway/test/gateway.test.ts) does.
+1. Agent discovers the device over HTTP (never MQTT).
+2. `POST /quote/device/{id}/service/{id}` with no payment → HTTP 402, Base USDC.
+3. Agent attaches `X-PAYMENT` / `PAYMENT-SIGNATURE` (exact scheme on Base).
+4. Control plane `GET_QUOTE` then `GET_RESULT` on the firmware MQTT JSON.
+5. WrapService GPIO 2 blinks; agent gets 200 + receipt.
 
-## What it runs
+Settlement is **mocked**. This does not flash a physical board and does not spend mainnet USDC.
 
-1. **Live probe** of `GET https://x402.0xbs.org/x402/demo` — unpaid HTTP 402, Base-only `accepts[]`, plus a Base `eth_call` of 0.01 USDC to `PAY_TO`. No `X-PAYMENT` header is sent to production.
-2. **Local agent** against an in-process Worker + device control plane:
-   - unpaid `/x402/demo` → Base-only 402 ($0.01)
-   - mocked Base payment → 200 receipt
-   - `GET /public/devices` lists `sim-esp32-demo`
-   - unpaid `POST /quote/device/{id}/service/{id}` → 402
-   - paid static blink → GPIO 2 high/low once
-   - paid dynamic blink `times=3` → $0.03 (30000 atomic) and three blinks
-
-## Run
+## Run (two processes, like production)
 
 ```bash
 cd simulations
 npm ci
-npm test
-npx tsx src/run.ts
+
+# terminal 1 — ESP32 + control plane
+npm start
+
+# terminal 2 — agent pays wrap() over HTTP
+npm run agent
 ```
 
-`npm test` is offline (mocked facilitator). `src/run.ts` also hits the live origin and Base RPC.
+One-shot (starts the board, pays, exits):
 
-## Honest limits
+```bash
+npm run demo
+```
 
-- GPIO waits are recorded (`waitMs`) but not slept, so the suite stays fast.
-- Connector id / api key / service UUIDs here are **simulation fixtures**, not dashboard secrets.
-- Live `maxTimeoutSeconds` is still 60 until the Worker in this PR is deployed (code uses 600).
-- Hardware fulfillment on `device-controller.0xbs.org` is empty today (`/public/devices` count 0). This folder is the stand-in until a real ESP32 is online.
+## What you should see
+
+- `[oxbs] info: connected` then `quote` / `run` on the board
+- `[gpio] pin 2 HIGH` / `LOW`
+- Agent `402` then `200` for blink-static ($0.01) and blink-dynamic `times=3` ($0.03)
+
+`npm test` covers the same loop without the live origin.

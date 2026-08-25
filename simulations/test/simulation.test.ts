@@ -87,10 +87,25 @@ test("dynamic quote amount follows times", async () => {
         body: JSON.stringify({ params: { times: 2 } }),
       }),
     );
-    const body = (await response.json()) as { accepts: Array<{ maxAmountRequired: string }> };
+    const body = (await response.json()) as { accepts: Array<{ maxAmountRequired: string; resource?: string }> };
     assert.equal(response.status, 402);
     assert.equal(body.accepts[0]?.maxAmountRequired, "20000");
+    assert.match(String(body.accepts[0]?.resource), /\/quote\/device\//);
   } finally {
+    sim.restore();
+  }
+});
+
+test("HTTP agent pays the ESP32 like a real client", async () => {
+  const sim = createSimulation();
+  const { listenSimulation, httpHandle } = await import("../src/http-server.ts");
+  const listening = await listenSimulation(sim, 0);
+  try {
+    const report = await runAgent(httpHandle(listening.url));
+    assert.equal(report.ok, true, report.steps.filter((step) => !step.ok).map((step) => step.name).join("; "));
+    assert.equal(sim.world.gpio.blinkCount(2), 4);
+  } finally {
+    await listening.close();
     sim.restore();
   }
 });

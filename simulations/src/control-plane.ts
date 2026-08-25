@@ -7,8 +7,9 @@ import {
 } from "../../x402-gateway/src/config.ts";
 import { verifyAndSettle } from "../../x402-gateway/src/facilitator.ts";
 import {
-  encodePaymentRequiredHeader,
+  bytesToBase64,
   paymentRequiredV1,
+  paymentRequiredV2,
   paymentRequirementsFor,
   readPaymentHeader,
 } from "../../x402-gateway/src/payment.ts";
@@ -131,19 +132,20 @@ async function handleQuote(
   }
   const price = String(quoted.price ?? "$0.01");
   const priceAtomic = usdToAtomic(price);
+  const origin = new URL(request.url).origin;
+  const quoteUrl = `${origin}/quote/device/${deviceId}/service/${serviceId}`;
   const config = {
-    ...loadConfig(world.env, new URL(request.url).origin),
+    ...loadConfig(world.env, origin),
     priceAtomic,
   };
 
   const payment = readPaymentHeader(request);
   if (!payment) {
-    return json(402, paymentRequiredV1(config, "POST"), {
-      "PAYMENT-REQUIRED": encodePaymentRequiredHeader(config, "POST"),
-    });
+    return quoteChallenge(config, quoteUrl, serviceId);
   }
 
   const requirements = paymentRequirementsFor(config, payment.version, payment.payload);
+  if ("resource" in requirements) requirements.resource = quoteUrl;
   const settled = await verifyAndSettle(
     config,
     payment.payload,
@@ -151,14 +153,12 @@ async function handleQuote(
     payment.version,
   );
   if (!settled.ok) {
+    const challenge = quoteChallenge(config, quoteUrl, serviceId);
+    const body = (await challenge.json()) as Record<string, unknown>;
     return json(
       402,
-      {
-        ...paymentRequiredV1(config, "POST"),
-        error: "payment verify/settle failed",
-        detail: settled.detail,
-      },
-      { "PAYMENT-REQUIRED": encodePaymentRequiredHeader(config, "POST") },
+      { ...body, error: "payment verify/settle failed", detail: settled.detail },
+      { "PAYMENT-REQUIRED": challenge.headers.get("PAYMENT-REQUIRED") ?? "" },
     );
   }
 
@@ -186,6 +186,42 @@ async function handleQuote(
     connectorId: SIM_CONNECTOR_ID,
     apiKeyConfigured: Boolean(SIM_API_KEY),
   });
+}
+
+function quoteChallenge(
+  config: ReturnType<typeof loadConfig> & { priceAtomic: string },
+  quoteUrl: string,
+  serviceId: string,
+): Response {
+  const v1 = patchQuoteResource(paymentRequiredV1(config, "POST"), quoteUrl, serviceId);
+  const v2 = patchQuoteResource(paymentRequiredV2(config, "POST"), quoteUrl, serviceId);
+  return json(402, v1, {
+    "PAYMENT-REQUIRED": bytesToBase64(JSON.stringify(v2)),
+  });
+}
+
+function patchQuoteResource(
+  body: Record<string, unknown>,
+  quoteUrl: string,
+  serviceId: string,
+): Record<string, unknown> {
+  const description = `0xBs ESP32 wrap() service ${serviceId}. Settle USDC on Base, then the board runs GET_RESULT.`;
+  const next: Record<string, unknown> = { ...body };
+  if (Array.isArray(next.accepts)) {
+    next.accepts = (next.accepts as Array<Record<string, unknown>>).map((item) => ({
+      ...item,
+      resource: quoteUrl,
+      description,
+    }));
+  }
+  if (next.resource && typeof next.resource === "object") {
+    next.resource = {
+      ...(next.resource as Record<string, unknown>),
+      url: quoteUrl,
+      description,
+    };
+  }
+  return next;
 }
 
 function invokeBoard(

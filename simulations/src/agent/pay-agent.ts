@@ -1,5 +1,5 @@
 import { decodePaymentPayload } from "../../../x402-gateway/src/payment.ts";
-import { paymentHeader } from "../simulation.ts";
+import { basePaymentHeader } from "./x402-pay.ts";
 import {
   SIM_DEVICE_ID,
   SIM_SERVICE_BLINK_DYNAMIC,
@@ -24,9 +24,11 @@ export interface AgentReport {
  */
 export async function runAgent(
   handle: (request: Request) => Promise<Response>,
+  log: (line: string) => void = () => {},
 ): Promise<AgentReport> {
   const steps: AgentStep[] = [];
 
+  log("[agent] GET /x402/demo (no payment)");
   const demoUnpaid = await call(handle, "/x402/demo");
   const demoBody = demoUnpaid.body as {
     accepts?: Array<{ network?: string; maxAmountRequired?: string }>;
@@ -51,7 +53,16 @@ export async function runAgent(
   });
 
   const paidDemo = await call(handle, "/x402/demo", {
-    headers: { "X-PAYMENT": paymentHeader({ x402Version: 1, test: "ok" }) },
+    headers: {
+      "X-PAYMENT": basePaymentHeader(
+        {
+          network: demoBody.accepts?.[0]?.network,
+          maxAmountRequired: demoBody.accepts?.[0]?.maxAmountRequired,
+          payTo: (demoBody.accepts?.[0] as { payTo?: string } | undefined)?.payTo,
+        },
+        1,
+      ),
+    },
   });
   const paidDemoBody = paidDemo.body as { ok?: boolean; settlement?: { transaction?: string } };
   steps.push({
@@ -61,6 +72,7 @@ export async function runAgent(
     detail: JSON.stringify(paidDemoBody.settlement ?? paidDemoBody),
   });
 
+  log(`[agent] GET /public/devices`);
   const devices = await call(handle, "/public/devices");
   const catalog = devices.body as { count?: number; devices?: Array<{ deviceId?: string }> };
   steps.push({
@@ -70,6 +82,7 @@ export async function runAgent(
     detail: JSON.stringify({ count: catalog.count, deviceId: catalog.devices?.[0]?.deviceId }),
   });
 
+  log(`[agent] POST /quote/device/${SIM_DEVICE_ID}/service/${SIM_SERVICE_BLINK_STATIC} (no payment)`);
   const unpaidQuote = await call(handle, `/quote/device/${SIM_DEVICE_ID}/service/${SIM_SERVICE_BLINK_STATIC}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -86,15 +99,14 @@ export async function runAgent(
     detail: JSON.stringify(unpaidQuoteBody.accepts?.[0] ?? unpaidQuoteBody),
   });
 
+  log(
+    `[agent] 402 Base exact ${unpaidQuoteBody.accepts?.[0]?.maxAmountRequired} atomic; signing simulated x402 v2`,
+  );
   const paidBlink = await call(handle, `/quote/device/${SIM_DEVICE_ID}/service/${SIM_SERVICE_BLINK_STATIC}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "PAYMENT-SIGNATURE": paymentHeader({
-        x402Version: 2,
-        test: "ok",
-        network: "eip155:8453",
-      }),
+      "PAYMENT-SIGNATURE": basePaymentHeader(unpaidQuoteBody.accepts?.[0] ?? {}, 2),
     },
     body: JSON.stringify({ params: {} }),
   });
@@ -120,6 +132,7 @@ export async function runAgent(
     }),
   });
 
+  log(`[agent] POST /quote/device/${SIM_DEVICE_ID}/service/${SIM_SERVICE_BLINK_DYNAMIC} times=3 (no payment)`);
   const unpaidDynamic = await call(handle, `/quote/device/${SIM_DEVICE_ID}/service/${SIM_SERVICE_BLINK_DYNAMIC}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -136,11 +149,14 @@ export async function runAgent(
     detail: JSON.stringify(unpaidDynamicBody.accepts?.[0] ?? unpaidDynamicBody),
   });
 
+  log(
+    `[agent] 402 Base exact ${unpaidDynamicBody.accepts?.[0]?.maxAmountRequired} atomic; signing simulated x402 v1`,
+  );
   const paidDynamic = await call(handle, `/quote/device/${SIM_DEVICE_ID}/service/${SIM_SERVICE_BLINK_DYNAMIC}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      "X-PAYMENT": paymentHeader({ x402Version: 1, test: "ok", network: "base" }),
+      "X-PAYMENT": basePaymentHeader(unpaidDynamicBody.accepts?.[0] ?? {}, 1),
     },
     body: JSON.stringify({ params: { times: 3 } }),
   });

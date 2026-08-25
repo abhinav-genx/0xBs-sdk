@@ -9,3 +9,5 @@ export const SIM_SERVICE_BLINK_STATIC = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 export const SIM_SERVICE_BLINK_DYNAMIC = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 export const SIM_LED_GPIO = 2;
 export const SIM_DEVICE_NAME = "sim-esp32-demo";
+/** Fixture payer in simulated x402 payloads. Not a live wallet. */
+export const SIM_AGENT_ADDRESS = "0xA6e0000000000000000000000000000000000001";

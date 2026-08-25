@@ -20,11 +20,16 @@ export function simGatewayEnv(): GatewayEnv {
   };
 }
 
-export function createSimulation(): Simulation {
+export function createSimulation(opts?: {
+  publicOrigin?: string;
+  log?: (line: string) => void;
+}): Simulation {
+  const log = opts?.log ?? (() => {});
   const bus = new MqttBus();
   const gpio = new GpioLog();
-  startDemoEsp32(bus, gpio);
+  startDemoEsp32(bus, gpio, log);
   const env = simGatewayEnv();
+  if (opts?.publicOrigin) env.PUBLIC_ORIGIN = opts.publicOrigin;
   const world: SimWorld = { bus, gpio, env };
   const restore = installMockFacilitator();
   return {
@@ -48,8 +53,17 @@ export function installMockFacilitator(): () => void {
     }
     if (url.includes("/verify") || url.includes("/settle")) {
       const body = init?.body ? JSON.parse(String(init.body)) : {};
-      const payload = body.paymentPayload as { test?: string } | undefined;
-      if (payload?.test === "ok") {
+      const payload = body.paymentPayload as {
+        test?: string;
+        scheme?: string;
+        network?: string;
+        payload?: { simulated?: boolean };
+      } | undefined;
+      const network = String(payload?.network ?? "").toLowerCase();
+      const simulatedBase =
+        payload?.test === "ok" &&
+        (network === "" || network === "base" || network === "eip155:8453");
+      if (simulatedBase) {
         if (url.includes("/verify")) return jsonOk({ isValid: true });
         return jsonOk({
           success: true,
