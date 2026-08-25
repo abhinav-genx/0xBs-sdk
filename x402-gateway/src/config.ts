@@ -7,6 +7,13 @@ export const DEFAULT_PAY_TO = "0x769e11Ed42F9b9CF19f0531d3E863B3f2C3fEE43";
 /** $0.01 USDC in atomic units. */
 export const DEFAULT_PRICE_ATOMIC = "10000";
 
+/**
+ * Wallet simulation + user approval often exceeds 60s. A 60s
+ * validBefore window is a common cause of "simulation failed" /
+ * expired Pay Base retries on x402scan and wallet clients.
+ */
+export const DEFAULT_MAX_TIMEOUT_SECONDS = 600;
+
 /** PayAI: Base mainnet, no API key. CDP needs CDP_API_KEY_ID / CDP_API_KEY_SECRET. */
 export const DEFAULT_FACILITATOR = "https://facilitator.payai.network";
 
@@ -74,6 +81,8 @@ export interface GatewayEnv {
   FACILITATOR_URL_ALGO?: string;
   /** Optional override for the GoPlausible Algorand feePayer from GET /supported. */
   FEE_PAYER_ALGO?: string;
+  /** Optional override for maxTimeoutSeconds on demo/algo accepts. */
+  MAX_TIMEOUT_SECONDS?: string;
 }
 
 export interface GatewayConfig {
@@ -88,6 +97,7 @@ export interface GatewayConfig {
   priceAtomicAlgo: string;
   facilitatorUrlAlgo: string;
   feePayerAlgo: string;
+  maxTimeoutSeconds: number;
 }
 
 export function loadConfig(env: GatewayEnv, requestOrigin?: string): GatewayConfig {
@@ -108,7 +118,14 @@ export function loadConfig(env: GatewayEnv, requestOrigin?: string): GatewayConf
     priceAtomicAlgo: env.PRICE_USDC_ATOMIC_ALGO || DEFAULT_PRICE_ATOMIC_ALGO,
     facilitatorUrlAlgo: trimSlash(env.FACILITATOR_URL_ALGO || DEFAULT_FACILITATOR_ALGO),
     feePayerAlgo: (env.FEE_PAYER_ALGO || DEFAULT_FEE_PAYER_ALGO).trim(),
+    maxTimeoutSeconds: parseTimeout(env.MAX_TIMEOUT_SECONDS),
   };
+}
+
+function parseTimeout(raw?: string): number {
+  const n = Number(raw);
+  if (Number.isFinite(n) && n >= 60 && n <= 3600) return Math.floor(n);
+  return DEFAULT_MAX_TIMEOUT_SECONDS;
 }
 
 export function paidResourceUrl(origin: string): string {

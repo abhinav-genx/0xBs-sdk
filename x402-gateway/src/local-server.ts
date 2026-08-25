@@ -13,6 +13,7 @@ const env: GatewayEnv = {
   PRICE_USDC_ATOMIC_ALGO: process.env.PRICE_USDC_ATOMIC_ALGO,
   FACILITATOR_URL_ALGO: process.env.FACILITATOR_URL_ALGO,
   FEE_PAYER_ALGO: process.env.FEE_PAYER_ALGO,
+  MAX_TIMEOUT_SECONDS: process.env.MAX_TIMEOUT_SECONDS,
 };
 
 const server = createServer(async (req, res) => {

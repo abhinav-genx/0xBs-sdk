@@ -6,6 +6,7 @@ import {
   ALGORAND_MAINNET_V1,
   CHALLENGE_TAG,
   DEFAULT_FEE_PAYER_ALGO,
+  DEFAULT_MAX_TIMEOUT_SECONDS,
   DEFAULT_PAY_TO,
   DEFAULT_PRICE_ATOMIC,
   DEFAULT_PRICE_ATOMIC_ALGO,
@@ -156,6 +157,7 @@ test("unpaid GET demo returns 402 with atomic USDC amount and bazaar schema", as
       maxAmountRequired: string;
       asset: string;
       payTo: string;
+      maxTimeoutSeconds?: number;
     }>;
     extensions: { bazaar: { info: { input: { type: string; method: string; schema?: unknown } } } };
     outputSchema: { input: { schema?: unknown } };
@@ -167,6 +169,8 @@ test("unpaid GET demo returns 402 with atomic USDC amount and bazaar schema", as
   assert.equal(body.accepts[0].maxAmountRequired, "10000");
   assert.equal(body.accepts[0].asset, USDC_BASE);
   assert.equal(body.accepts[0].payTo, DEFAULT_PAY_TO);
+  assert.equal(body.accepts[0].maxTimeoutSeconds, DEFAULT_MAX_TIMEOUT_SECONDS);
+  assert.equal(body.accepts.length, 1);
   assert.equal(body.extensions.bazaar.info.input.type, "http");
   assert.ok(body.outputSchema.input.schema);
 
@@ -343,7 +347,48 @@ test("claims stay honest", async () => {
   assert.match(text, /usdc/);
   assert.match(text, /base/);
   assert.match(text, /algorand/);
+  assert.equal(text.includes("solana"), false);
   const body = res.body as { payable: string; payableAlgo: string };
   assert.match(body.payable, /\/x402\/demo$/);
   assert.match(body.payableAlgo, /\/x402\/algo$/);
+});
+
+test("demo 402 is Base-only", async () => {
+  const res = await call("/x402/demo");
+  const body = res.body as { accepts: Array<{ network: string }> };
+  assert.equal(body.accepts.length, 1);
+  assert.equal(body.accepts[0].network, "base");
+  const header = res.headers.get("PAYMENT-REQUIRED");
+  assert.ok(header);
+  const decoded = decodePaymentPayload(header) as { accepts: Array<{ network: string }> };
+  assert.equal(decoded.accepts.length, 1);
+  assert.equal(decoded.accepts[0].network, "eip155:8453");
+});
+
+test("v2 Base payment matches eip155:8453 requirements", async () => {
+  let seenBody: { paymentRequirements?: { network?: string; asset?: string } } = {};
+  const previous = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes("/public/devices")) {
+      return jsonOk({ devices: [], count: 0, truncated: false });
+    }
+    if (url.includes("/verify") || url.includes("/settle")) {
+      seenBody = init?.body ? (JSON.parse(String(init.body)) as typeof seenBody) : {};
+      if (url.includes("/verify")) return jsonOk({ isValid: true });
+      return jsonOk({ success: true, transaction: "0xbase", network: "eip155:8453" });
+    }
+    return previous(input, init);
+  }) as typeof fetch;
+  try {
+    const header = Buffer.from(
+      JSON.stringify({ x402Version: 2, test: "ok", network: "eip155:8453" }),
+    ).toString("base64");
+    const res = await call("/x402/demo", { headers: { "PAYMENT-SIGNATURE": header } });
+    assert.equal(res.status, 200);
+    assert.equal(seenBody.paymentRequirements?.network, "eip155:8453");
+    assert.equal(seenBody.paymentRequirements?.asset, USDC_BASE);
+  } finally {
+    globalThis.fetch = previous;
+  }
 });

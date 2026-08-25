@@ -10,4 +10,5 @@ interface Env {
   PRICE_USDC_ATOMIC_ALGO?: string;
   FACILITATOR_URL_ALGO?: string;
   FEE_PAYER_ALGO?: string;
+  MAX_TIMEOUT_SECONDS?: string;
 }

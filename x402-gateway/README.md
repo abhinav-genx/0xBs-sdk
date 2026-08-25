@@ -6,7 +6,7 @@ This is **not** the ESP32 firmware. Firmware still wraps functions and talks MQT
 
 Two payable paths live on the same Worker:
 
-- `/x402/demo` — **$0.01 USDC on Base** via PayAI (unchanged).
+- `/x402/demo` — **$0.01 USDC on Base** via PayAI.
 - `/x402/algo` — **$1.00 USDC on Algorand Mainnet** via the [GoPlausible facilitator](https://facilitator.goplausible.xyz), tagged `x402-global-challenge`.
 
 ## Public paths (after deploy)

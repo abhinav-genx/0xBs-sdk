@@ -35,7 +35,7 @@ export function wellKnownX402scan(config: GatewayConfig): Record<string, unknown
     ],
     instructions:
       "Probe GET or POST /x402/demo without a payment header for USDC on Base. Probe GET or POST /x402/algo for $1.00 USDC on Algorand Mainnet (GoPlausible, tag x402-global-challenge). Expect HTTP 402 with a non-empty accepts array. Retry with X-PAYMENT (v1) or PAYMENT-SIGNATURE (v2). After settlement the same URL returns 200.",
-    tags: ["x402", "hardware", "ESP32", "USDC", "Base", "Algorand", CHALLENGE_TAG],
+    tags: discoveryTags(config),
   };
 }
 
@@ -68,7 +68,7 @@ export function wellKnownBazaar(config: GatewayConfig): Record<string, unknown> 
       `POST ${algo}`,
       algo,
     ],
-    tags: ["x402", "hardware", "ESP32", "USDC", "Base", "Algorand", CHALLENGE_TAG],
+    tags: discoveryTags(config),
     services: [
       {
         method: "GET",
@@ -231,4 +231,8 @@ function paidOperation(
       },
     },
   };
+}
+
+function discoveryTags(_config: GatewayConfig): string[] {
+  return ["x402", "hardware", "ESP32", "USDC", "Base", "Algorand", CHALLENGE_TAG];
 }

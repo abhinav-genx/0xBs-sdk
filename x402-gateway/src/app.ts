@@ -155,7 +155,7 @@ export async function handlePaid(
     return paymentRequiredResponse(config, method, head);
   }
 
-  const requirements = paymentRequirementsFor(config, payment.version);
+  const requirements = paymentRequirementsFor(config, payment.version, payment.payload);
   const settled = await verifyAndSettle(
     config,
     payment.payload,
