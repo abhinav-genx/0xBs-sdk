@@ -1,4 +1,4 @@
-import { collidePlayer, pointInPolygon, resolveCircleAabb } from './collision.js'
+import { collidePlayer, distToBuilding, pointInPolygon, resolveCircleAabb } from './collision.js'
 import { campus } from '../data/campus.js'
 
 const box = { minX: -5, maxX: 5, minZ: -5, maxZ: 5, h: 10 }
@@ -24,6 +24,13 @@ if (!originInside) {
 const mall = campus.buildings.find((b) => b.id === 'uni-mall')
 if (!mall || mall.w < 100) {
   console.error('Uni-Mall footprint missing or too small', mall)
+  process.exit(1)
+}
+
+const library = campus.buildings.find((b) => b.id === 'library')
+const doorDist = distToBuilding(4, 250, library)
+if (doorDist > 25) {
+  console.error('library south door should be near spawn', doorDist)
   process.exit(1)
 }
 

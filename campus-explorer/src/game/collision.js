@@ -52,18 +52,30 @@ export function collidePlayer(x, z, radius, colliders, boundary) {
   return { x: px, z: pz, blocked: false }
 }
 
-export function nearestBuilding(x, z, buildings, maxDist = 32) {
+export function distToBuilding(x, z, b) {
+  const dx = Math.max(Math.abs(x - b.x) - b.w / 2, 0)
+  const dz = Math.max(Math.abs(z - b.z) - b.d / 2, 0)
+  return Math.hypot(dx, dz)
+}
+
+export function nearestBuilding(x, z, buildings, maxDist = 40) {
   let best = null
   let bestD = maxDist
+  let landmark = null
+  let landmarkD = 32
   for (let i = 0; i < buildings.length; i++) {
     const b = buildings[i]
     if (!b.landmark && b.category === 'kiosk') continue
-    const d = Math.hypot(b.x - x, b.z - z)
-    const reach = maxDist + Math.max(b.w, b.d) * 0.25
-    if (d < bestD && d < reach) {
+    const d = distToBuilding(x, z, b)
+    if (b.landmark && d < landmarkD) {
+      landmarkD = d
+      landmark = b
+    }
+    if (d < bestD) {
       bestD = d
       best = b
     }
   }
+  if (landmark) return { building: landmark, dist: landmarkD }
   return best ? { building: best, dist: bestD } : null
 }
